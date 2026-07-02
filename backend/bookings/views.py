@@ -1,3 +1,162 @@
-from django.shortcuts import render
+import random
+import uuid
+from decimal import Decimal
+from django.utils import timezone
+from django.db.models import Q
+from rest_framework import status, viewsets
+from rest_framework import viewsets as rf_viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.permissions import IsAuthenticated
 
-# Create your views here.
+from api.models import Booking, Payment, Dispute, Teacher
+from api.serializers import BookingSerializer
+from api.permissions import IsEmailVerified, IsNotSuspended
+
+class BookingViewSet(rf_viewsets.ModelViewSet):
+    """ViewSet for bookings. Creation blocked for unverified or suspended users."""
+    serializer_class = BookingSerializer
+    queryset = Booking.objects.all()
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = Booking.objects.select_related('teacher__user', 'student')
+        if user.is_staff or user.is_superuser:
+            return qs
+        
+        role = self.request.query_params.get('role')
+        if role == 'student':
+            return qs.filter(student=user)
+        elif role == 'teacher':
+            if hasattr(user, 'teacher_profile'):
+                return qs.filter(teacher__user=user)
+            return qs.none()
+
+        if hasattr(user, 'teacher_profile'):
+            from django.db.models import Q
+            return qs.filter(Q(teacher__user=user) | Q(student=user))
+        return qs.filter(student=user)
+
+    def get_permissions(self):
+        perms = super().get_permissions()
+        # add extra permissions for create
+        if self.action == 'create':
+            perms.append(IsEmailVerified())
+            perms.append(IsNotSuspended())
+        return perms
+
+    def perform_create(self, serializer):
+        import random
+        import uuid
+        from decimal import Decimal
+        from django.utils import timezone
+        from api.models import Payment
+        
+        # Generate a real Google Meet link via the Google Calendar API (Option A - OAuth 2.0 Free Mode).
+        # Authenticates on behalf of the central calendar owner using the OAuth 2.0 Refresh Token.
+        meeting_link = None
+        try:
+            from django.conf import settings as django_settings
+            from google.oauth2.credentials import Credentials
+            from googleapiclient.discovery import build
+
+            creds = Credentials(
+                token=None,
+                refresh_token=django_settings.GOOGLE_CALENDAR_REFRESH_TOKEN,
+                token_uri="https://oauth2.googleapis.com/token",
+                client_id=django_settings.GOOGLE_CALENDAR_CLIENT_ID,
+                client_secret=django_settings.GOOGLE_CALENDAR_CLIENT_SECRET,
+                scopes=['https://www.googleapis.com/auth/calendar']
+            )
+            service = build('calendar', 'v3', credentials=creds)
+
+            # Determine start/end time from serializer validated data
+            booking_data = serializer.validated_data
+            start_dt = booking_data.get('scheduled_date')
+            duration_minutes = booking_data.get('duration_minutes', 60)
+            from datetime import timedelta as _timedelta
+            end_dt = start_dt + _timedelta(minutes=duration_minutes)
+
+            # Query the Teacher object using teacher_id from booking_data
+            from api.models import Teacher
+            teacher_id = booking_data.get('teacher_id')
+            teacher = Teacher.objects.filter(pk=teacher_id).first()
+
+            student_name = self.request.user.get_full_name() or self.request.user.username
+            teacher_name = teacher.user.get_full_name() if (teacher and teacher.user) else 'Teacher'
+
+            # Build attendees list safely
+            attendees = []
+            if self.request.user.email:
+                attendees.append({'email': self.request.user.email})
+            if teacher and teacher.user and teacher.user.email:
+                attendees.append({'email': teacher.user.email})
+
+            event_body = {
+                'summary': f'Muallim Session: {student_name} with {teacher_name}',
+                'start': {
+                    'dateTime': start_dt.isoformat(),
+                    'timeZone': 'UTC',
+                },
+                'end': {
+                    'dateTime': end_dt.isoformat(),
+                    'timeZone': 'UTC',
+                },
+                # Inviting teacher & student as attendees so they can join
+                # the Google Meet directly without needing the host to admit them.
+                'attendees': attendees,
+                'conferenceData': {
+                    'createRequest': {
+                        'requestId': f"muallim-{uuid.uuid4().hex}",
+                        'conferenceSolutionKey': {'type': 'hangoutsMeet'},
+                    }
+                },
+            }
+
+
+            created_event = service.events().insert(
+                calendarId=django_settings.GOOGLE_CALENDAR_ID,
+                body=event_body,
+                conferenceDataVersion=1,
+            ).execute()
+
+            # Extract the real Google Meet link from the API response
+            entry_points = created_event.get('conferenceData', {}).get('entryPoints', [])
+            for ep in entry_points:
+                if ep.get('entryPointType') == 'video':
+                    meeting_link = ep.get('uri')
+                    break
+
+        except Exception as e:
+            print(f"[Google Meet] Failed to create meeting via Calendar API: {e}")
+
+        # Fallback: if Google API fails for any reason, use Jitsi so booking still works
+        if not meeting_link:
+            room_id = uuid.uuid4().hex[:16]
+            meeting_link = f"https://meet.jit.si/Muallim-{room_id}"
+
+        
+        booking = serializer.save(
+            student=self.request.user, 
+            status='confirmed', 
+            meeting_link=meeting_link
+        )
+        
+        # Create corresponding mock payment record (mock escrow / holding_mock)
+        amount = booking.amount
+        commission = amount * Decimal('0.12')
+        teacher_earns = amount - commission
+        
+        Payment.objects.create(
+            booking=booking,
+            student=self.request.user,
+            teacher=booking.teacher,
+            amount=amount,
+            commission=commission,
+            teacher_earns=teacher_earns,
+            payment_method='mock',
+            payment_status='holding_mock',
+            transaction_id=f"mock_tx_{uuid.uuid4().hex[:12]}",
+            completed_at=timezone.now()
+        )
