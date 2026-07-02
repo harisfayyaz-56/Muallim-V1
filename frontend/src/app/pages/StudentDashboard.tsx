@@ -68,8 +68,9 @@ export function StudentDashboard() {
           const sessionEnd = new Date(sessionStart.getTime() + b.duration_minutes * 60 * 1000);
           const hasPassed = sessionEnd.getTime() < now.getTime();
 
-          const isConfirmedOrPending = b.status === 'confirmed' || b.status === 'pending';
-          const isActive = isConfirmedOrPending && !hasPassed;
+          const isConfirmedOrPending = b.status === 'confirmed' || b.status === 'pending' || b.status === 'approved';
+          const isRejectedOrCancelled = b.status === 'rejected' || b.status === 'cancelled';
+          const isActive = (isConfirmedOrPending || isRejectedOrCancelled) && !hasPassed;
 
           const session = {
             id: String(b.id),
@@ -83,6 +84,9 @@ export function StudentDashboard() {
             time: formatSlotTime(b.scheduled_date, tz),
             duration: b.duration_minutes,
             status: isActive ? 'upcoming' : (b.status === 'completed' || (isConfirmedOrPending && hasPassed) ? 'completed' : b.status),
+            realStatus: b.status,
+            tutoringMode: b.tutoring_mode,
+            studentAddress: b.student_address,
             totalPaid: Number(b.amount),
             meetingLink: b.meeting_link,
             paymentStatus: b.payment_status,
@@ -221,16 +225,27 @@ export function StudentDashboard() {
                           <div className="flex-1 min-w-0">
                             <div className="flex items-start justify-between gap-2">
                               <div>
-                                <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{session.subject}</p>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{session.subject}</p>
+                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                    session.tutoringMode === 'in_person'
+                                      ? 'bg-purple-100 text-purple-800'
+                                      : 'bg-blue-100 text-blue-800'
+                                  }`}>
+                                    {session.tutoringMode === 'in_person' ? 'In-Person' : 'Remote'}
+                                  </span>
+                                </div>
                                 <p className="text-[#9CA3AF] text-xs mt-0.5">with {session.teacherName}</p>
                               </div>
-                              <div className="flex gap-2 items-center">
-                                <span className={`shrink-0 px-2.5 py-1 rounded-full text-xs ${
-                                  session.status === 'upcoming' ? 'bg-emerald-100 text-emerald-700' :
-                                  session.status === 'completed' ? 'bg-[#F8F6F1] text-[#6B7280]' :
+                              <div className="flex gap-2 items-center shrink-0">
+                                <span className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold ${
+                                  session.realStatus === 'pending' ? 'bg-amber-100 text-amber-800' :
+                                  session.realStatus === 'approved' ? 'bg-emerald-100 text-emerald-800' :
+                                  session.realStatus === 'confirmed' ? 'bg-emerald-100 text-emerald-800' :
+                                  session.realStatus === 'completed' ? 'bg-[#F8F6F1] text-[#6B7280]' :
                                   'bg-red-100 text-red-600'
-                                }`} style={{ fontWeight: 500 }}>
-                                  {session.status}
+                                }`}>
+                                  {session.realStatus === 'pending' ? 'pending approval' : session.realStatus}
                                 </span>
                                 {session.paymentStatus && (
                                   <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-800 font-bold uppercase tracking-wider">
@@ -252,7 +267,7 @@ export function StudentDashboard() {
                                 AED {session.totalPaid}
                               </span>
                             </div>
-                            {session.status === 'upcoming' && session.meetingLink && (
+                            {session.tutoringMode === 'remote' && session.realStatus === 'approved' && session.meetingLink && (
                               <a
                                 href={session.meetingLink}
                                 className="inline-flex items-center gap-1.5 mt-2 text-xs text-[#C8962A] hover:underline"
@@ -261,6 +276,16 @@ export function StudentDashboard() {
                               >
                                 <ExternalLink className="w-3.5 h-3.5" /> Join Session Link
                               </a>
+                            )}
+                            {session.tutoringMode === 'remote' && session.realStatus === 'pending' && (
+                              <span className="text-xs text-[#9CA3AF] italic block mt-2">
+                                Meeting link will be shared once approved by tutor.
+                              </span>
+                            )}
+                            {session.tutoringMode === 'in_person' && session.studentAddress && (
+                              <div className="mt-2 text-xs text-[#0D1B2A] bg-[#F8F6F1] px-2 py-1.5 rounded-lg border border-[rgba(13,27,42,0.04)] inline-block">
+                                <span style={{ fontWeight: 600 }}>Location (In-Person):</span> {session.studentAddress}
+                              </div>
                             )}
                           </div>
                         </div>

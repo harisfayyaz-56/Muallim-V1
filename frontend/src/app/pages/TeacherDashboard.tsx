@@ -4,7 +4,7 @@ import { Calendar, DollarSign, Users, Clock, Star, Settings, ExternalLink, Check
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { getProfile, getTeacherProfile } from '../../api/profile';
-import { getMyAvailability, getMyBookings } from '../../api/availability';
+import { getMyAvailability, getMyBookings, approveBooking, rejectBooking } from '../../api/availability';
 import defaultAvatar from '@/assets/def_avatar.avif';
 import { DAYS_SHORT, TIME_SLOTS, EMPTY_GRID, countWeeklySlots } from '../utils/availability';
 import { getTimezoneAbbr, formatSlotTime, DEFAULT_TIMEZONE } from '../../utils/preferences';
@@ -23,6 +23,93 @@ export function TeacherDashboard() {
   const [pastSessions, setPastSessions] = useState<any[]>([]);
   const [earningsThisMonth, setEarningsThisMonth] = useState(0);
   const [studentCount, setStudentCount] = useState(0);
+
+  const fetchBookings = async (token: string, tz: string) => {
+    try {
+      const bookings = await getMyBookings(token, 'teacher');
+      const upcoming: any[] = [];
+      const past: any[] = [];
+      let totalEarnings = 0;
+      const activeStudents = new Set<string>();
+
+      const now = new Date();
+      bookings.forEach((b: any) => {
+        const sessionStart = new Date(b.scheduled_date);
+        const sessionEnd = new Date(sessionStart.getTime() + b.duration_minutes * 60 * 1000);
+        const hasPassed = sessionEnd.getTime() < now.getTime();
+
+        const isConfirmedOrPending = b.status === 'confirmed' || b.status === 'pending' || b.status === 'approved';
+        const isRejectedOrCancelled = b.status === 'rejected' || b.status === 'cancelled';
+        const isActive = (isConfirmedOrPending || isRejectedOrCancelled) && !hasPassed;
+
+        const session = {
+          id: String(b.id),
+          teacherId: String(b.teacher_id_read || b.teacher_id),
+          teacherName: b.teacher_name,
+          teacherAvatar: b.teacher_avatar || defaultAvatar,
+          studentName: b.student_name,
+          studentAvatar: b.student_avatar || defaultAvatar,
+          subject: b.subject,
+          date: new Date(b.scheduled_date).toLocaleDateString('en-AE', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' }),
+          time: formatSlotTime(b.scheduled_date, tz),
+          duration: b.duration_minutes,
+          status: isActive ? 'upcoming' : (b.status === 'completed' || (isConfirmedOrPending && hasPassed) ? 'completed' : b.status),
+          realStatus: b.status,
+          tutoringMode: b.tutoring_mode,
+          studentAddress: b.student_address,
+          totalPaid: Number(b.amount),
+          meetingLink: b.meeting_link,
+          scheduledDate: b.scheduled_date,
+          paymentStatus: b.payment_status,
+        };
+
+        if (isActive) {
+          upcoming.push(session);
+        } else {
+          if (b.status === 'completed' || (isConfirmedOrPending && hasPassed)) {
+            session.status = 'completed';
+            totalEarnings += Number(b.amount);
+            activeStudents.add(b.student_name);
+          } else {
+            session.status = 'cancelled';
+          }
+          past.push(session);
+        }
+      });
+
+      upcoming.sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime());
+      past.sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime());
+
+      setUpcomingSessions(upcoming);
+      setPastSessions(past);
+      setEarningsThisMonth(totalEarnings);
+      setStudentCount(activeStudents.size);
+    } catch (err) {
+      console.error('TeacherDashboard failed to load bookings:', err);
+    }
+  };
+
+  const handleApprove = async (bookingId: number) => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await approveBooking(token, bookingId);
+      await fetchBookings(token, teacherTimezone);
+    } catch (err: any) {
+      alert(err.message || 'Failed to approve booking.');
+    }
+  };
+
+  const handleReject = async (bookingId: number) => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await rejectBooking(token, bookingId);
+      await fetchBookings(token, teacherTimezone);
+    } catch (err: any) {
+      alert(err.message || 'Failed to reject booking.');
+    }
+  };
 
   useEffect(() => {
     const token = localStorage.getItem('muallim_access_token');
@@ -68,65 +155,7 @@ export function TeacherDashboard() {
         // No availability set yet
       }
 
-      try {
-        const bookings = await getMyBookings(token, 'teacher');
-        const upcoming: any[] = [];
-        const past: any[] = [];
-        let totalEarnings = 0;
-        const activeStudents = new Set<string>();
-
-        const now = new Date();
-        bookings.forEach((b: any) => {
-          const sessionStart = new Date(b.scheduled_date);
-          const sessionEnd = new Date(sessionStart.getTime() + b.duration_minutes * 60 * 1000);
-          const hasPassed = sessionEnd.getTime() < now.getTime();
-
-          const isConfirmedOrPending = b.status === 'confirmed' || b.status === 'pending';
-          const isActive = isConfirmedOrPending && !hasPassed;
-
-          const session = {
-            id: String(b.id),
-            teacherId: String(b.teacher_id_read || b.teacher_id),
-            teacherName: b.teacher_name,
-            teacherAvatar: b.teacher_avatar || defaultAvatar,
-            studentName: b.student_name,
-            studentAvatar: b.student_avatar || defaultAvatar,
-            subject: b.subject,
-            date: new Date(b.scheduled_date).toLocaleDateString('en-AE', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' }),
-            time: formatSlotTime(b.scheduled_date, tz),
-            duration: b.duration_minutes,
-            status: isActive ? 'upcoming' : (b.status === 'completed' || (isConfirmedOrPending && hasPassed) ? 'completed' : b.status),
-            totalPaid: Number(b.amount),
-            meetingLink: b.meeting_link,
-            scheduledDate: b.scheduled_date,
-            paymentStatus: b.payment_status,
-          };
-
-          if (isActive) {
-            upcoming.push(session);
-          } else {
-            if (b.status === 'completed' || (isConfirmedOrPending && hasPassed)) {
-              session.status = 'completed';
-              totalEarnings += Number(b.amount);
-              activeStudents.add(b.student_name);
-            } else {
-              session.status = 'cancelled';
-            }
-            past.push(session);
-          }
-        });
-
-        // Sort bookings in ascending order (nearest sessions first)
-        upcoming.sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime());
-        past.sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime());
-
-        setUpcomingSessions(upcoming);
-        setPastSessions(past);
-        setEarningsThisMonth(totalEarnings);
-        setStudentCount(activeStudents.size);
-      } catch (err) {
-        console.error('TeacherDashboard failed to load bookings:', err);
-      }
+      await fetchBookings(token, tz);
     })();
   }, []);
 
@@ -264,17 +293,46 @@ export function TeacherDashboard() {
                       <p className="text-xs text-[#9CA3AF]">No upcoming sessions</p>
                     ) : (
                       upcomingSessions.slice(0, 3).map(s => (
-                        <div key={s.id} className="bg-[#F8F6F1] rounded-xl p-3">
-                          <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{s.subject}</p>
-                          <p className="text-[#9CA3AF] text-xs mt-0.5">Student: {s.studentName}</p>
-                          <div className="flex items-center gap-2 mt-2">
-                            <span className="text-[#C8962A] text-xs">{s.date} · {s.time}</span>
-                            {s.meetingLink && (
-                              <a href={s.meetingLink} className="text-[#9CA3AF] hover:text-[#C8962A] transition-colors" target="_blank" rel="noopener noreferrer">
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
+                        <div key={s.id} className="bg-[#F8F6F1] rounded-xl p-3 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{s.subject}</p>
+                            {s.realStatus === 'pending' && (
+                              <span className="px-1.5 py-0.5 rounded-full text-[8px] bg-amber-100 text-amber-800 font-bold tracking-wider animate-pulse">
+                                PENDING
+                              </span>
                             )}
                           </div>
+                          <p className="text-[#9CA3AF] text-xs">Student: {s.studentName}</p>
+                          <div className="flex items-center justify-between gap-2 mt-2">
+                            <span className="text-[#C8962A] text-xs">{s.date} · {s.time}</span>
+                            {s.realStatus === 'pending' ? (
+                              <div className="flex gap-1">
+                                <button
+                                  onClick={() => handleApprove(Number(s.id))}
+                                  className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-semibold transition-colors"
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  onClick={() => handleReject(Number(s.id))}
+                                  className="px-2 py-0.5 bg-red-600 hover:bg-red-700 text-white rounded text-[10px] font-semibold transition-colors"
+                                >
+                                  Reject
+                                </button>
+                              </div>
+                            ) : (
+                              s.tutoringMode === 'remote' && s.meetingLink && s.realStatus === 'approved' && (
+                                <a href={s.meetingLink} className="text-[#9CA3AF] hover:text-[#C8962A] transition-colors" target="_blank" rel="noopener noreferrer">
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              )
+                            )}
+                          </div>
+                          {s.tutoringMode === 'in_person' && s.studentAddress && (
+                            <p className="text-[#0D1B2A] text-[10px] pt-1.5 border-t border-[rgba(13,27,42,0.04)] truncate" title={s.studentAddress}>
+                              <span style={{ fontWeight: 600 }}>Addr:</span> {s.studentAddress}
+                            </p>
+                          )}
                         </div>
                       ))
                     )}
@@ -299,32 +357,84 @@ export function TeacherDashboard() {
                   </div>
                 ) : (
                   [...upcomingSessions, ...pastSessions].map(session => (
-                    <div key={session.id} className="px-5 py-4 flex items-center gap-4 hover:bg-[#F8F6F1]/50 transition-colors">
+                    <div key={session.id} className="px-5 py-4 flex flex-col sm:flex-row sm:items-center gap-4 hover:bg-[#F8F6F1]/50 transition-colors">
                       <div className="w-10 h-10 rounded-xl bg-[#F8F6F1] flex items-center justify-center shrink-0">
                         <Calendar className="w-5 h-5 text-[#C8962A]" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{session.subject}</p>
-                        <p className="text-[#9CA3AF] text-xs mt-0.5">{session.date} · {session.time} · {session.duration}min · Student: {session.studentName}</p>
-                      </div>
-                      <div className="text-right flex flex-col items-end gap-1">
-                        <p className="text-[#C8962A] text-sm" style={{ fontWeight: 600 }}>AED {session.totalPaid}</p>
-                        <div className="flex gap-2 items-center">
-                          <span className={`text-xs ${session.status === 'upcoming' ? 'text-emerald-600' : 'text-[#9CA3AF]'}`}>
-                            {session.status}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{session.subject}</p>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                            session.tutoringMode === 'in_person'
+                              ? 'bg-purple-100 text-purple-800'
+                              : 'bg-blue-100 text-blue-800'
+                          }`}>
+                            {session.tutoringMode === 'in_person' ? 'In-Person' : 'Remote'}
                           </span>
-                          {session.paymentStatus && (
-                            <span className="shrink-0 px-2 py-0.5 rounded-full text-[9px] bg-amber-100 text-amber-800 font-bold uppercase tracking-wider">
-                              {session.paymentStatus.replace('_', ' ')}
+                          {session.realStatus === 'pending' && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-800 font-bold tracking-wider animate-pulse">
+                              PENDING APPROVAL
+                            </span>
+                          )}
+                          {session.realStatus === 'approved' && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800 font-bold tracking-wider">
+                              APPROVED
+                            </span>
+                          )}
+                          {session.realStatus === 'rejected' && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-red-100 text-red-800 font-bold tracking-wider">
+                              REJECTED
                             </span>
                           )}
                         </div>
+                        <p className="text-[#9CA3AF] text-xs mt-0.5">{session.date} · {session.time} · {session.duration}min · Student: {session.studentName}</p>
+                        {session.tutoringMode === 'in_person' && session.studentAddress && (
+                          <p className="text-[#0D1B2A] text-xs mt-1 bg-[#F8F6F1] px-2 py-1 rounded-lg border border-[rgba(13,27,42,0.04)] inline-block">
+                            <span style={{ fontWeight: 600 }}>Address:</span> {session.studentAddress}
+                          </p>
+                        )}
+                        {session.tutoringMode === 'remote' && session.meetingLink && session.realStatus === 'approved' && (
+                          <div className="mt-1 flex items-center gap-1.5">
+                            <span className="text-[#9CA3AF] text-xs">Meeting:</span>
+                            <a href={session.meetingLink} className="text-[#C8962A] hover:underline text-xs flex items-center gap-0.5" target="_blank" rel="noopener noreferrer">
+                              Join Meeting <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                        )}
+                        {session.tutoringMode === 'remote' && session.realStatus === 'pending' && (
+                          <p className="text-[#9CA3AF] text-xs mt-1 italic">
+                            Meeting link will be visible once approved.
+                          </p>
+                        )}
                       </div>
-                      {session.status === 'upcoming' && session.meetingLink && (
-                        <a href={session.meetingLink} className="p-2 hover:bg-[#F8F6F1] rounded-lg transition-colors" target="_blank" rel="noopener noreferrer">
-                          <ExternalLink className="w-4 h-4 text-[#9CA3AF]" />
-                        </a>
-                      )}
+                      <div className="text-right flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 shrink-0">
+                        <div>
+                          <p className="text-[#C8962A] text-sm" style={{ fontWeight: 600 }}>AED {session.totalPaid}</p>
+                          <div className="flex gap-2 items-center justify-end">
+                            {session.paymentStatus && (
+                              <span className="shrink-0 px-2 py-0.5 rounded-full text-[9px] bg-amber-100 text-amber-800 font-bold uppercase tracking-wider">
+                                {session.paymentStatus.replace('_', ' ')}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {session.realStatus === 'pending' && (
+                          <div className="flex gap-1.5">
+                            <button
+                              onClick={() => handleApprove(Number(session.id))}
+                              className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              onClick={() => handleReject(Number(session.id))}
+                              className="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   ))
                 )}
@@ -335,7 +445,8 @@ export function TeacherDashboard() {
           {activeTab === 'availability' && (() => {
             const bookedKeys = new Set<string>();
             [...upcomingSessions, ...pastSessions].forEach((s: any) => {
-              if (s.scheduledDate && s.status === 'upcoming') {
+              const isBlockingStatus = s.realStatus === 'pending' || s.realStatus === 'approved' || s.realStatus === 'confirmed';
+              if (s.scheduledDate && isBlockingStatus) {
                 try {
                   const d = new Date(s.scheduledDate);
                   const dayName = d.toLocaleDateString('en-US', { timeZone: teacherTimezone, weekday: 'short' });
