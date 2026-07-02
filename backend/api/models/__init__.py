@@ -2,7 +2,6 @@ from users.models import UserProfile, Teacher, Student, TeacherAvailability
 from bookings.models import Booking, Dispute, Payment
 from reviews.models import Review
 from chat.models import Thread, Message
-from admin_requests.models import AdminRequest
 
 __all__ = [
     'UserProfile',
@@ -15,5 +14,4 @@ __all__ = [
     'Thread',
     'Message',
     'Dispute',
-    'AdminRequest',
 ]

@@ -3,7 +3,7 @@ from django.utils.html import format_html
 from .models import (
     UserProfile, Teacher, Student, TeacherAvailability,
     Booking, Review, Thread, Message, Payment,
-    Dispute, AdminRequest
+    Dispute
 )
 
 
@@ -290,34 +290,4 @@ class DisputeAdmin(admin.ModelAdmin):
     status_badge.short_description = 'Status'
 
 
-# =====================
-# Admin Request Admin
-# =====================
 
-@admin.register(AdminRequest)
-class AdminRequestAdmin(admin.ModelAdmin):
-    list_display = ('id', 'request_type', 'title', 'get_user', 'status_badge', 'created_at')
-    list_filter = ('request_type', 'status', 'created_at')
-    search_fields = ('title', 'user__username', 'description')
-    readonly_fields = ('created_at', 'reviewed_at')
-    fieldsets = (
-        ('Request', {'fields': ('user', 'request_type', 'title', 'description')}),
-        ('Review', {'fields': ('status', 'admin_notes')}),
-        ('Timestamps', {'fields': ('created_at', 'reviewed_at'), 'classes': ('collapse',)}),
-    )
-
-    def get_user(self, obj):
-        return obj.user.get_full_name() or obj.user.username
-    get_user.short_description = 'User'
-
-    def status_badge(self, obj):
-        colors = {
-            'pending': 'orange',
-            'approved': 'green',
-            'rejected': 'red',
-        }
-        return format_html(
-            '<span style="padding: 3px 10px; background-color: {}; color: white; border-radius: 3px;">{}</span>',
-            colors.get(obj.status, 'gray'), obj.get_status_display()
-        )
-    status_badge.short_description = 'Status'

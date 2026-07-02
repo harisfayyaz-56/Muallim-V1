@@ -29,7 +29,6 @@ INSTALLED_APPS = [
     'bookings',
     'chat',
     'reviews',
-    'admin_requests',
 ]
 
 MIDDLEWARE = [
