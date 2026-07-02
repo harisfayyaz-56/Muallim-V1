@@ -41,6 +41,8 @@ export interface BookingPayload {
   amount: string;
   description?: string;
   notes?: string;
+  tutoring_mode?: 'remote' | 'in_person';
+  student_address?: string;
 }
 
 export interface Booking {
@@ -51,6 +53,9 @@ export interface Booking {
   status: string;
   amount: string;
   created_at: string;
+  tutoring_mode: 'remote' | 'in_person';
+  student_address?: string;
+  meeting_link?: string;
 }
 
 const authHeaders = (token: string) => ({
@@ -141,5 +146,29 @@ export const getMyBookings = async (token: string, role?: 'student' | 'teacher')
     headers: authHeaders(token),
   });
   if (!response.ok) throw new Error('Failed to fetch bookings');
+  return response.json();
+};
+
+export const approveBooking = async (token: string, bookingId: number): Promise<any> => {
+  const response = await fetch(`${API_BASE}/bookings/${bookingId}/approve/`, {
+    method: 'POST',
+    headers: authHeaders(token),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to approve booking');
+  }
+  return response.json();
+};
+
+export const rejectBooking = async (token: string, bookingId: number): Promise<any> => {
+  const response = await fetch(`${API_BASE}/bookings/${bookingId}/reject/`, {
+    method: 'POST',
+    headers: authHeaders(token),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to reject booking');
+  }
   return response.json();
 };
