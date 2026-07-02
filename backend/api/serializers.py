@@ -1,7 +1,6 @@
-from rest_framework import serializers
-from .models import UserProfile
+from .models import UserProfile, Booking
 from .utils.upload_validators import validate_avatar_file
-from .models.bookings import Booking
+from rest_framework import serializers
 from rest_framework import serializers as rf_serializers
 
 
@@ -64,7 +63,7 @@ class BookingSerializer(rf_serializers.ModelSerializer):
         return obj.payment.transaction_id if hasattr(obj, 'payment') else None
 
     def validate_teacher_id(self, value):
-        from .models.users import Teacher
+        from api.models import Teacher
         try:
             teacher = Teacher.objects.get(pk=value)
             if teacher.status != 'approved':
@@ -79,7 +78,7 @@ class BookingSerializer(rf_serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
-        from .models.users import Teacher
+        from api.models import Teacher
         from .availability_utils import validate_booking_slot
 
         teacher_id = self.initial_data.get('teacher_id')
@@ -107,7 +106,7 @@ class BookingSerializer(rf_serializers.ModelSerializer):
 
     def create(self, validated_data):
         teacher_id = validated_data.pop('teacher_id')
-        from .models.users import Teacher
+        from api.models import Teacher
         teacher = Teacher.objects.get(pk=teacher_id)
         booking = Booking.objects.create(teacher=teacher, **validated_data)
         return booking
@@ -174,7 +173,7 @@ class TeacherSerializer(serializers.ModelSerializer):
     location = serializers.SerializerMethodField()
 
     class Meta:
-        from .models.users import Teacher
+        from api.models import Teacher
         model = Teacher
         fields = [
             'id', 'user', 'bio', 'headline', 'categories', 'tags', 'qualifications', 'hourly_rate',
@@ -247,7 +246,7 @@ class MessageSerializer(serializers.ModelSerializer):
     isRead = serializers.BooleanField(source='is_read')
 
     class Meta:
-        from .models.support import Message
+        from api.models import Message
         model = Message
         fields = ['id', 'senderId', 'senderName', 'senderAvatar', 'content', 'timestamp', 'isRead']
 
@@ -273,7 +272,7 @@ class ThreadSerializer(serializers.ModelSerializer):
     messages = serializers.SerializerMethodField()
 
     class Meta:
-        from .models.support import Thread
+        from api.models import Thread
         model = Thread
         fields = [
             'id', 'participantId', 'participantName', 'participantAvatar', 'participantRole',

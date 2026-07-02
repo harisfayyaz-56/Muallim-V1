@@ -4,7 +4,7 @@ from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
 from django.contrib.auth.models import User
 from django.db.models import Q
-from api.models.support import Thread, Message
+from api.models import Thread, Message
 from django.core.mail import send_mail
 
 class ChatConsumer(AsyncWebsocketConsumer):

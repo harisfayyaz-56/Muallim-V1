@@ -3,8 +3,7 @@ from django.contrib.auth.models import User
 from django.urls import reverse
 from rest_framework.test import APIClient
 from rest_framework import status
-from api.models import UserProfile, Teacher, Booking
-from api.models.bookings import TeacherAvailability
+from api.models import UserProfile, Teacher, Booking, TeacherAvailability
 from datetime import datetime, date, time, timedelta
 
 @override_settings(DEBUG=True)
@@ -467,7 +466,7 @@ class UserManagementTests(TestCase):
         self.assertEqual(response.data['notes'], 'I want to study algebra.')
         
         # Verify payment details are automatically recorded in mock escrow/holding state
-        from api.models.payments import Payment
+        from api.models import Payment
         from decimal import Decimal
         payment = Payment.objects.get(booking_id=response.data['id'])
         self.assertEqual(payment.payment_status, 'holding_mock')

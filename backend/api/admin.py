@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.utils.html import format_html
 from .models import (
     UserProfile, Teacher, Student, TeacherAvailability,
-    Booking, Review, Thread, Message, Payment, Wallet, WalletTransaction,
+    Booking, Review, Thread, Message, Payment,
     Dispute, AdminRequest
 )
 
@@ -253,62 +253,6 @@ class PaymentAdmin(admin.ModelAdmin):
         )
     payment_status_badge.short_description = 'Status'
 
-
-# =====================
-# Wallet Admin
-# =====================
-
-@admin.register(Wallet)
-class WalletAdmin(admin.ModelAdmin):
-    list_display = ('get_user', 'balance_display', 'created_at')
-    search_fields = ('user__username', 'user__email')
-    readonly_fields = ('created_at', 'updated_at')
-    fieldsets = (
-        ('User', {'fields': ('user',)}),
-        ('Balance', {'fields': ('balance',)}),
-        ('Timestamps', {'fields': ('created_at', 'updated_at'), 'classes': ('collapse',)}),
-    )
-
-    def get_user(self, obj):
-        return obj.user.get_full_name() or obj.user.username
-    get_user.short_description = 'User'
-
-    def balance_display(self, obj):
-        color = 'green' if obj.balance > 0 else 'red'
-        return format_html(
-            '<span style="color: {}; font-weight: bold;">${}</span>',
-            color, obj.balance
-        )
-    balance_display.short_description = 'Balance'
-
-
-# =====================
-# Wallet Transaction Admin
-# =====================
-
-@admin.register(WalletTransaction)
-class WalletTransactionAdmin(admin.ModelAdmin):
-    list_display = ('id', 'get_user', 'transaction_type_badge', 'amount', 'description', 'created_at')
-    list_filter = ('transaction_type', 'created_at')
-    search_fields = ('wallet__user__username', 'description', 'reference')
-    readonly_fields = ('created_at',)
-    fieldsets = (
-        ('Wallet', {'fields': ('wallet',)}),
-        ('Transaction', {'fields': ('amount', 'transaction_type', 'description', 'reference')}),
-        ('Timestamps', {'fields': ('created_at',), 'classes': ('collapse',)}),
-    )
-
-    def get_user(self, obj):
-        return obj.wallet.user.get_full_name() or obj.wallet.user.username
-    get_user.short_description = 'User'
-
-    def transaction_type_badge(self, obj):
-        color = 'green' if obj.transaction_type == 'credit' else 'red'
-        return format_html(
-            '<span style="padding: 3px 10px; background-color: {}; color: white; border-radius: 3px;">{}</span>',
-            color, obj.get_transaction_type_display()
-        )
-    transaction_type_badge.short_description = 'Type'
 
 
 # =====================

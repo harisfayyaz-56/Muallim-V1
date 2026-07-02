@@ -6,10 +6,8 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from .models import UserProfile
-from .serializers import UserProfileSerializer, TimezoneUpdateSerializer, AvatarUploadSerializer, TeacherSerializer
-from .serializers import BookingSerializer, TeacherAvailabilityUpdateSerializer
-from .models.bookings import Booking, TeacherAvailability
+from .models import UserProfile, Booking, TeacherAvailability
+from .serializers import UserProfileSerializer, TimezoneUpdateSerializer, AvatarUploadSerializer, TeacherSerializer, BookingSerializer, TeacherAvailabilityUpdateSerializer
 from .permissions import IsEmailVerified, IsNotSuspended
 from rest_framework import viewsets as rf_viewsets
 
@@ -293,7 +291,7 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
         import uuid
         from decimal import Decimal
         from django.utils import timezone
-        from .models.payments import Payment
+        from api.models import Payment
         
         # Generate a real Google Meet link via the Google Calendar API (Option A - OAuth 2.0 Free Mode).
         # Authenticates on behalf of the central calendar owner using the OAuth 2.0 Refresh Token.
@@ -321,7 +319,7 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             end_dt = start_dt + _timedelta(minutes=duration_minutes)
 
             # Query the Teacher object using teacher_id from booking_data
-            from .models.users import Teacher
+            from api.models import Teacher
             teacher_id = booking_data.get('teacher_id')
             teacher = Teacher.objects.filter(pk=teacher_id).first()
 
@@ -424,7 +422,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
         return [IsAuthenticated()]
 
     def get_queryset(self):
-        from .models.users import Teacher
+        from api.models import Teacher
         from django.db.models import Q
         if self.action in ['list', 'retrieve']:
             if self.request.user.is_authenticated and (self.request.user.is_staff or self.request.user.is_superuser):
@@ -511,7 +509,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
         return Teacher.objects.filter(user=self.request.user)
 
     def get_object(self):
-        from .models.users import Teacher
+        from api.models import Teacher
         from django.shortcuts import get_object_or_404
         if self.action in ['retrieve', 'approve', 'reject', 'availability', 'slots']:
             lookup_url_kwarg = self.lookup_url_kwarg or self.lookup_field
@@ -528,7 +526,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
     def categories(self, request):
         """Get list of active subject categories dynamically from approved teachers"""
         from collections import Counter
-        from .models.users import Teacher
+        from api.models import Teacher
 
         # Get all approved teachers
         teachers = Teacher.objects.filter(status='approved')
@@ -586,7 +584,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get', 'patch', 'post'], permission_classes=[IsAuthenticated])
     def me(self, request):
         """Get, create, or update current user's teacher profile"""
-        from .models.users import Teacher
+        from api.models import Teacher
         from .models import UserProfile
         from django.core.mail import send_mail
         from django.contrib.auth.models import User
@@ -665,7 +663,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
         if not (request.user.is_staff or request.user.is_superuser):
             return Response({'detail': 'Permission denied.'}, status=status.HTTP_403_FORBIDDEN)
         
-        from .models.users import Teacher
+        from api.models import Teacher
         teachers = Teacher.objects.all().order_by('-created_at')
         
         data = []
@@ -694,7 +692,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
         if not (request.user.is_staff or request.user.is_superuser):
             return Response({'detail': 'Permission denied.'}, status=status.HTTP_403_FORBIDDEN)
         
-        from .models.users import Teacher
+        from api.models import Teacher
         from django.shortcuts import get_object_or_404
         from django.core.mail import send_mail
         
@@ -743,7 +741,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
         if not (request.user.is_staff or request.user.is_superuser):
             return Response({'detail': 'Permission denied.'}, status=status.HTTP_403_FORBIDDEN)
         
-        from .models.users import Teacher
+        from api.models import Teacher
         from django.shortcuts import get_object_or_404
         from django.core.mail import send_mail
         
@@ -785,7 +783,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get', 'patch'], permission_classes=[IsAuthenticated], url_path='me/availability')
     def me_availability(self, request):
         """Get or update current teacher's weekly availability."""
-        from .models.users import Teacher
+        from api.models import Teacher
         from .availability_utils import (
             availabilities_to_grid, grid_to_availability_rows, get_teacher_timezone,
         )
@@ -882,7 +880,7 @@ class ChatViewSet(viewsets.ViewSet):
     permission_classes = [IsAuthenticated]
 
     def list(self, request):
-        from .models.support import Thread
+        from api.models import Thread
         from .serializers import ThreadSerializer
         # Get all threads where current user is student OR teacher
         threads = Thread.objects.filter(Q(student=request.user) | Q(teacher=request.user)).order_by('-updated_at')
@@ -890,7 +888,7 @@ class ChatViewSet(viewsets.ViewSet):
         return Response(serializer.data)
 
     def retrieve(self, request, pk=None):
-        from .models.support import Thread, Message
+        from api.models import Thread, Message
         from .serializers import ThreadSerializer
         from django.shortcuts import get_object_or_404
         # Get thread where current user is student OR teacher
@@ -905,8 +903,8 @@ class ChatViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=['post'], url_path='start')
     def start_thread(self, request):
-        from .models.users import Teacher
-        from .models.support import Thread
+        from api.models import Teacher
+        from api.models import Thread
         from .serializers import ThreadSerializer
         from django.shortcuts import get_object_or_404
         
@@ -932,7 +930,7 @@ class ChatViewSet(viewsets.ViewSet):
     def send_message(self, request, pk=None):
         import re
         from django.core.mail import send_mail
-        from .models.support import Thread, Message
+        from api.models import Thread, Message
         from .serializers import MessageSerializer
         from django.shortcuts import get_object_or_404
         
@@ -1046,7 +1044,7 @@ class ChatViewSet(viewsets.ViewSet):
 
     @action(detail=True, methods=['post'], url_path='mark_read')
     def mark_read(self, request, pk=None):
-        from .models.support import Thread, Message
+        from api.models import Thread, Message
         from django.shortcuts import get_object_or_404
         thread = get_object_or_404(Thread, Q(id=pk) & (Q(student=request.user) | Q(teacher=request.user)))
         Message.objects.filter(thread=thread, recipient=request.user, is_read=False).update(is_read=True)
