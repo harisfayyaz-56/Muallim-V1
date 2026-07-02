@@ -15,3 +15,4 @@ requests>=2.30.0
 daphne>=4.0.0
 channels>=4.0.0
 channels-redis>=4.0.0
+django-filter>=23.0
