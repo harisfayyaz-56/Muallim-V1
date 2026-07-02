@@ -7,10 +7,17 @@ class Booking(models.Model):
     """Lesson bookings between students and teachers"""
     STATUS_CHOICES = (
         ('pending', 'Pending'),
+        ('approved', 'Approved'),
         ('confirmed', 'Confirmed'),
+        ('rejected', 'Rejected'),
         ('completed', 'Completed'),
         ('cancelled', 'Cancelled'),
         ('no_show', 'No Show'),
+    )
+
+    TUTORING_MODE_CHOICES = (
+        ('remote', 'Remote'),
+        ('in_person', 'In-Person'),
     )
 
     student = models.ForeignKey(User, on_delete=models.CASCADE, related_name='bookings_as_student')
@@ -21,6 +28,8 @@ class Booking(models.Model):
     duration_minutes = models.IntegerField(default=60, validators=[MinValueValidator(15)])
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
     amount = models.DecimalField(max_digits=8, decimal_places=2, validators=[MinValueValidator(0)])
+    tutoring_mode = models.CharField(max_length=20, choices=TUTORING_MODE_CHOICES, default='remote')
+    student_address = models.TextField(blank=True, null=True, help_text="Address of the student for In-Person lessons")
     meeting_link = models.URLField(blank=True, null=True, help_text="Zoom/Google Meet link")
     notes = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
