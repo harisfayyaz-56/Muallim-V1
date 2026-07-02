@@ -35,6 +35,8 @@ export function TeacherProfilePage() {
   const [messagingError, setMessagingError] = useState<string | null>(null);
   const [subject, setSubject] = useState('');
   const [learningNote, setLearningNote] = useState('');
+  const [tutoringMode, setTutoringMode] = useState<'remote' | 'in_person'>('remote');
+  const [studentAddress, setStudentAddress] = useState('');
 
   const handleMessageFirst = async () => {
     const token = localStorage.getItem('muallim_access_token');
@@ -606,14 +608,55 @@ export function TeacherProfilePage() {
                         required
                       />
                     </div>
+                    <div>
+                      <label className="block text-xs text-[#9CA3AF] mb-1.5" style={{ fontWeight: 600 }}>Tutoring Mode *</label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setTutoringMode('remote')}
+                          className={`py-2 px-3 rounded-xl border text-sm transition-colors ${
+                            tutoringMode === 'remote'
+                              ? 'bg-[#0D1B2A] text-white border-[#0D1B2A]'
+                              : 'bg-white text-[#0D1B2A] border-[rgba(13,27,42,0.15)] hover:bg-[#F8F6F1]'
+                          }`}
+                          style={{ fontWeight: 500 }}
+                        >
+                          Remote
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTutoringMode('in_person')}
+                          className={`py-2 px-3 rounded-xl border text-sm transition-colors ${
+                            tutoringMode === 'in_person'
+                              ? 'bg-[#0D1B2A] text-white border-[#0D1B2A]'
+                              : 'bg-white text-[#0D1B2A] border-[rgba(13,27,42,0.15)] hover:bg-[#F8F6F1]'
+                          }`}
+                          style={{ fontWeight: 500 }}
+                        >
+                          In-Person
+                        </button>
+                      </div>
+                    </div>
+                    {tutoringMode === 'in_person' && (
+                      <div>
+                        <label className="block text-xs text-[#9CA3AF] mb-1.5" style={{ fontWeight: 600 }}>Student Address *</label>
+                        <textarea
+                          value={studentAddress}
+                          onChange={e => setStudentAddress(e.target.value)}
+                          placeholder="Enter complete address... (Required)"
+                          className="w-full px-3 py-2 rounded-xl border border-[rgba(13,27,42,0.15)] text-sm text-[#0D1B2A] focus:outline-none focus:border-[#C8962A] transition-colors min-h-[60px]"
+                          required
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
 
                 {selectedSlot ? (
                   <Link
-                    to={`/book/${teacher.id}?day=${selectedDay}&time=${selectedSlot}&duration=${duration}&subject=${encodeURIComponent(subject)}&notes=${encodeURIComponent(learningNote)}`}
+                    to={`/book/${teacher.id}?day=${selectedDay}&time=${selectedSlot}&duration=${duration}&subject=${encodeURIComponent(subject)}&notes=${encodeURIComponent(learningNote)}&tutoring_mode=${tutoringMode}&student_address=${encodeURIComponent(studentAddress)}`}
                     className={`block w-full text-center px-4 py-3.5 rounded-xl transition-colors duration-150 ${
-                      subject.trim() && learningNote.trim()
+                      subject.trim() && learningNote.trim() && (tutoringMode === 'remote' || studentAddress.trim())
                         ? 'bg-[#C8962A] hover:bg-[#b8851f] text-white shadow-md'
                         : 'bg-[#F0ECE4] text-[#C9B99A] cursor-not-allowed pointer-events-none'
                     }`}
