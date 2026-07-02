@@ -47,15 +47,24 @@ class TeacherOrderingFilter(drf_filters.OrderingFilter):
                 'total_reviews': '-total_reviews',
                 '-total_reviews': '-total_reviews',
                 'rating': '-rating',
+                '-rating': '-rating',
                 'created_at': '-created_at',
+                '-created_at': '-created_at',
             }
             ordering = []
             for field in fields:
                 if field in mapping:
                     ordering.append(mapping[field])
+                elif field == 'relevance':
+                    ordering.append('-rating')
                 else:
-                    # Default handling
-                    ordering.append(field)
+                    # Only append if it's a valid field on the Teacher model to avoid server crashes
+                    clean_field = field.lstrip('-')
+                    try:
+                        Teacher._meta.get_field(clean_field)
+                        ordering.append(field)
+                    except Exception:
+                        ordering.append('-rating')
             return ordering
         # Default ordering if no param is provided: -rating
         return ['-rating']
