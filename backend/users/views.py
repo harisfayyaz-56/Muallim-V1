@@ -634,7 +634,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
         end_dt = datetime.combine(target_date + timedelta(days=2), time.max, tzinfo=ZoneInfo('UTC'))
 
         active_bookings = teacher.bookings.exclude(
-            status__in=['cancelled', 'no_show']
+            status__in=['cancelled', 'no_show', 'rejected']
         ).filter(
             scheduled_date__range=(start_dt, end_dt),
         )

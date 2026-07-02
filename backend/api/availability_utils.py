@@ -376,6 +376,6 @@ def validate_booking_slot(teacher, scheduled_date, duration_minutes):
         raise ValueError('Selected time is not within teacher availability')
 
     slot_end = scheduled_date + timedelta(minutes=duration_minutes)
-    active = teacher.bookings.exclude(status__in=['cancelled', 'no_show'])
+    active = teacher.bookings.exclude(status__in=['cancelled', 'no_show', 'rejected'])
     if _bookings_overlap(scheduled_date, slot_end, active):
         raise ValueError('This slot has already been booked')

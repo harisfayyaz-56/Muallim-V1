@@ -1,3 +1,233 @@
+import zoneinfo
+from datetime import datetime, time, date, timedelta
 from django.test import TestCase
+from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
+from rest_framework import status
+from api.models import Teacher, UserProfile, Booking, Payment
+from users.models import TeacherAvailability
 
-# Create your tests here.
+User = get_user_model()
+
+class BookingWorkflowTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.tz = zoneinfo.ZoneInfo('Asia/Dubai')
+
+        # Create student user
+        self.student_user = User.objects.create_user(
+            username='student_test',
+            email='student_test@example.com',
+            password='password123',
+            first_name='John',
+            last_name='Doe'
+        )
+        self.student_profile = UserProfile.objects.create(
+            user=self.student_user,
+            user_type='student',
+            email_verified=True,
+            is_suspended=False,
+            timezone='Asia/Dubai'
+        )
+
+        # Create teacher user
+        self.teacher_user = User.objects.create_user(
+            username='teacher_test',
+            email='teacher_test@example.com',
+            password='password123',
+            first_name='Jane',
+            last_name='Smith'
+        )
+        self.teacher_profile = UserProfile.objects.create(
+            user=self.teacher_user,
+            user_type='teacher',
+            email_verified=True,
+            is_suspended=False,
+            timezone='Asia/Dubai'
+        )
+        self.teacher = Teacher.objects.create(
+            user=self.teacher_user,
+            hourly_rate=100.0,
+            status='approved',
+            session_duration='60',
+            qualifications='Degree',
+            experience_level='5-10',
+            subjects='Math',
+            languages='English'
+        )
+
+        # Set up availability for Monday 09:00 - 17:00
+        TeacherAvailability.objects.create(
+            teacher=self.teacher,
+            day_of_week='monday',
+            start_time=time(9, 0),
+            end_time=time(17, 0),
+            is_available=True
+        )
+
+    def test_booking_creation_defaults_to_pending(self):
+        self.client.force_authenticate(user=self.student_user)
+        next_monday = datetime.now(self.tz) + timedelta(days=(0 - datetime.now(self.tz).weekday()) % 7)
+        if next_monday.date() == datetime.now(self.tz).date():
+            next_monday += timedelta(days=7)
+        scheduled_date = datetime.combine(next_monday.date(), time(10, 0), tzinfo=self.tz).astimezone(zoneinfo.ZoneInfo('UTC'))
+
+        data = {
+            'teacher_id': self.teacher.id,
+            'subject': 'Math Lesson',
+            'scheduled_date': scheduled_date.isoformat(),
+            'duration_minutes': 60,
+            'amount': '100.00',
+            'notes': 'Looking forward to it',
+            'tutoring_mode': 'remote',
+        }
+
+        response = self.client.post('/api/bookings/', data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['status'], 'pending')
+        self.assertEqual(response.data['tutoring_mode'], 'remote')
+        self.assertIsNotNone(response.data['meeting_link'])
+
+    def test_booking_in_person_requires_address(self):
+        self.client.force_authenticate(user=self.student_user)
+        next_monday = datetime.now(self.tz) + timedelta(days=(0 - datetime.now(self.tz).weekday()) % 7)
+        if next_monday.date() == datetime.now(self.tz).date():
+            next_monday += timedelta(days=7)
+        scheduled_date = datetime.combine(next_monday.date(), time(11, 0), tzinfo=self.tz).astimezone(zoneinfo.ZoneInfo('UTC'))
+
+        data = {
+            'teacher_id': self.teacher.id,
+            'subject': 'Math Lesson',
+            'scheduled_date': scheduled_date.isoformat(),
+            'duration_minutes': 60,
+            'amount': '100.00',
+            'notes': 'Looking forward to it',
+            'tutoring_mode': 'in_person',
+        }
+
+        # Attempt without student_address -> should fail
+        response = self.client.post('/api/bookings/', data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('student_address', response.data)
+
+        # Supply student_address -> should succeed
+        data['student_address'] = '123 Test Street'
+        response = self.client.post('/api/bookings/', data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['tutoring_mode'], 'in_person')
+        self.assertEqual(response.data['student_address'], '123 Test Street')
+        self.assertIsNone(response.data['meeting_link'])
+
+    def test_approve_reject_endpoints(self):
+        # Create a booking
+        next_monday = datetime.now(self.tz) + timedelta(days=(0 - datetime.now(self.tz).weekday()) % 7)
+        if next_monday.date() == datetime.now(self.tz).date():
+            next_monday += timedelta(days=7)
+        scheduled_date = datetime.combine(next_monday.date(), time(12, 0), tzinfo=self.tz).astimezone(zoneinfo.ZoneInfo('UTC'))
+
+        booking = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Lesson',
+            scheduled_date=scheduled_date,
+            duration_minutes=60,
+            amount=100.00,
+            status='pending',
+            tutoring_mode='remote',
+            notes='Test note'
+        )
+        payment = Payment.objects.create(
+            booking=booking,
+            student=self.student_user,
+            teacher=self.teacher,
+            amount=100.00,
+            commission=12.00,
+            teacher_earns=88.00,
+            payment_method='mock',
+            payment_status='holding_mock',
+            transaction_id='tx_123'
+        )
+
+        # Authenticate as a different user -> should fail
+        self.client.force_authenticate(user=self.student_user)
+        response = self.client.post(f'/api/bookings/{booking.id}/approve/')
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Authenticate as teacher -> approve should succeed
+        self.client.force_authenticate(user=self.teacher_user)
+        response = self.client.post(f'/api/bookings/{booking.id}/approve/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, 'approved')
+
+        # Approve again -> should fail
+        response = self.client.post(f'/api/bookings/{booking.id}/approve/')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Test Reject workflow
+        booking2 = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Lesson 2',
+            scheduled_date=scheduled_date + timedelta(hours=2),
+            duration_minutes=60,
+            amount=100.00,
+            status='pending',
+            tutoring_mode='remote',
+            notes='Test note'
+        )
+        payment2 = Payment.objects.create(
+            booking=booking2,
+            student=self.student_user,
+            teacher=self.teacher,
+            amount=100.00,
+            commission=12.00,
+            teacher_earns=88.00,
+            payment_method='mock',
+            payment_status='holding_mock',
+            transaction_id='tx_124'
+        )
+
+        response = self.client.post(f'/api/bookings/{booking2.id}/reject/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        booking2.refresh_from_db()
+        payment2.refresh_from_db()
+        self.assertEqual(booking2.status, 'rejected')
+        self.assertEqual(payment2.payment_status, 'refunded_mock')
+
+    def test_availability_released_on_rejection(self):
+        next_monday = datetime.now(self.tz) + timedelta(days=(0 - datetime.now(self.tz).weekday()) % 7)
+        if next_monday.date() == datetime.now(self.tz).date():
+            next_monday += timedelta(days=7)
+        scheduled_date = datetime.combine(next_monday.date(), time(14, 0), tzinfo=self.tz).astimezone(zoneinfo.ZoneInfo('UTC'))
+
+        # 1. Create a booking at 14:00 (10:00 UTC)
+        booking = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Lesson',
+            scheduled_date=scheduled_date,
+            duration_minutes=60,
+            amount=100.00,
+            status='pending',
+            tutoring_mode='remote',
+            notes='Test note'
+        )
+
+        # 2. Check slots via API for that day -> 14:00 should not be available
+        self.client.force_authenticate(user=self.student_user)
+        response = self.client.get(f'/api/teacher/{self.teacher.id}/slots/?date={scheduled_date.astimezone(self.tz).date().isoformat()}&duration=60')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        available_slots = [slot['time'] for slot in response.data['slots']]
+        self.assertNotIn('14:00', available_slots)
+
+        # 3. Reject booking
+        self.client.force_authenticate(user=self.teacher_user)
+        self.client.post(f'/api/bookings/{booking.id}/reject/')
+
+        # 4. Check slots via API again -> 14:00 should be available now!
+        self.client.force_authenticate(user=self.student_user)
+        response = self.client.get(f'/api/teacher/{self.teacher.id}/slots/?date={scheduled_date.astimezone(self.tz).date().isoformat()}&duration=60')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        available_slots = [slot['time'] for slot in response.data['slots']]
+        self.assertIn('14:00', available_slots)

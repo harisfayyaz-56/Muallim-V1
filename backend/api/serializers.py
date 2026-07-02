@@ -22,7 +22,7 @@ class BookingSerializer(rf_serializers.ModelSerializer):
             'id', 'student', 'teacher_id', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
             'student_name', 'student_avatar', 'subject', 'description', 'scheduled_date',
             'duration_minutes', 'status', 'amount', 'meeting_link', 'notes', 'created_at', 'updated_at',
-            'payment_status', 'payment_method', 'payment_transaction_id'
+            'payment_status', 'payment_method', 'payment_transaction_id', 'tutoring_mode', 'student_address'
         ]
         read_only_fields = [
             'id', 'student', 'status', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
@@ -95,6 +95,14 @@ class BookingSerializer(rf_serializers.ModelSerializer):
                 raise rf_serializers.ValidationError({'notes': 'A learning note explaining what you want to learn is required.'})
         elif not description or not description.strip():
             attrs['description'] = notes
+
+        # Tutoring mode validation
+        tutoring_mode = attrs.get('tutoring_mode', 'remote')
+        student_address = attrs.get('student_address')
+        if tutoring_mode == 'in_person' and (not student_address or not student_address.strip()):
+            raise rf_serializers.ValidationError({'student_address': 'Student address is required for In-Person lessons.'})
+        elif tutoring_mode == 'remote':
+            attrs['student_address'] = None
 
         if teacher_id and scheduled_date:
             try:
