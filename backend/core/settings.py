@@ -24,6 +24,11 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt.token_blacklist',
     'channels',
     'api',
+    'users',
+    'bookings',
+    'chat',
+    'reviews',
+    'admin_requests',
 ]
 
 MIDDLEWARE = [
