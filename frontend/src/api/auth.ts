@@ -35,6 +35,24 @@ export interface PasswordResetConfirmPayload {
   new_password2: string;
 }
 
+// Helper to handle bad response parsing robustly
+async function handleError(res: Response, defaultMessage: string): Promise<never> {
+  let errMsg = defaultMessage;
+  try {
+    const data = await res.json();
+    errMsg = data.detail || data.non_field_errors?.[0] || data.email?.[0] || data.message || errMsg;
+  } catch {
+    try {
+      const text = await res.text();
+      errMsg = text || errMsg;
+    } catch (_) {}
+    if (!errMsg || errMsg === defaultMessage) {
+      errMsg = `Server error (${res.status}): ${res.statusText || defaultMessage}`;
+    }
+  }
+  throw new Error(errMsg);
+}
+
 // Register a new user
 export async function register(payload: RegisterPayload) {
   const res = await fetch(`${API_URL}/auth/register/`, {
@@ -43,8 +61,7 @@ export async function register(payload: RegisterPayload) {
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const data = await res.json();
-    throw new Error(data.detail || data.email?.[0] || 'Registration failed');
+    await handleError(res, 'Registration failed');
   }
   return res.json();
 }
@@ -57,8 +74,7 @@ export async function verifyEmail(payload: VerifyEmailPayload) {
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const data = await res.json();
-    throw new Error(data.detail || 'Email verification failed');
+    await handleError(res, 'Email verification failed');
   }
   return res.json();
 }
@@ -71,14 +87,7 @@ export async function setPasswordByEmail(payload: { email: string; password: str
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    let errMsg = 'Failed to set password';
-    try {
-      const data = await res.json();
-      errMsg = data.detail || errMsg;
-    } catch {
-      errMsg = `Server error (${res.status}): ${res.statusText || 'Failed to set password'}`;
-    }
-    throw new Error(errMsg);
+    await handleError(res, 'Failed to set password');
   }
   return res.json();
 }
@@ -91,8 +100,7 @@ export async function resendVerification(email: string) {
     body: JSON.stringify({ email }),
   });
   if (!res.ok) {
-    const data = await res.json();
-    throw new Error(data.detail || 'Failed to resend verification email');
+    await handleError(res, 'Failed to resend verification email');
   }
   return res.json();
 }
@@ -105,8 +113,7 @@ export async function login(payload: LoginPayload): Promise<AuthResponse> {
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const data = await res.json();
-    throw new Error(data.detail || data.non_field_errors?.[0] || 'Login failed');
+    await handleError(res, 'Login failed');
   }
   return res.json();
 }
@@ -119,8 +126,7 @@ export async function googleAuth(idToken: string, timezone?: string): Promise<Au
     body: JSON.stringify({ id_token: idToken, timezone }),
   });
   if (!res.ok) {
-    const data = await res.json();
-    throw new Error(data.detail || 'Google sign-in failed');
+    await handleError(res, 'Google authentication failed');
   }
   return res.json();
 }
@@ -133,8 +139,7 @@ export async function passwordResetRequest(payload: PasswordResetPayload) {
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const data = await res.json();
-    throw new Error(data.detail || data.email?.[0] || 'Password reset request failed');
+    await handleError(res, 'Password reset request failed');
   }
   return res.json();
 }
@@ -147,8 +152,7 @@ export async function passwordResetConfirm(payload: PasswordResetConfirmPayload)
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const data = await res.json();
-    throw new Error(data.detail || 'Password reset failed');
+    await handleError(res, 'Password reset failed');
   }
   return res.json();
 }
@@ -161,8 +165,7 @@ export async function logout(refreshToken: string) {
     body: JSON.stringify({ refresh: refreshToken }),
   });
   if (!res.ok) {
-    const data = await res.json();
-    throw new Error(data.detail || 'Logout failed');
+    await handleError(res, 'Logout failed');
   }
   return res.json();
 }
@@ -175,8 +178,7 @@ export async function refreshToken(refreshToken: string): Promise<AuthResponse> 
     body: JSON.stringify({ refresh: refreshToken }),
   });
   if (!res.ok) {
-    const data = await res.json();
-    throw new Error(data.detail || 'Token refresh failed');
+    await handleError(res, 'Token refresh failed');
   }
   return res.json();
 }
