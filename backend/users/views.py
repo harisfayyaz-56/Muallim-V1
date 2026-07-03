@@ -342,8 +342,16 @@ class TeacherViewSet(viewsets.ModelViewSet):
                 icon = '⚛'
             elif 'qur' in label_lower or 'islam' in label_lower:
                 icon = '☽'
-            elif 'mus' in label_lower:
+            elif any(x in label_lower for x in ['mus', 'guitar', 'piano', 'violin', 'sing', 'flute']):
                 icon = '♪'
+            elif any(x in label_lower for x in ['paint', 'draw', 'art', 'sketch', 'calligraphy', 'photo']):
+                icon = '🎨'
+            elif any(x in label_lower for x in ['sport', 'football', 'basketball', 'tennis', 'swim', 'soccer', 'yoga', 'karate', 'gym']):
+                icon = '⚽'
+            elif 'chess' in label_lower:
+                icon = '♟'
+            elif 'cook' in label_lower:
+                icon = '🍳'
 
             results.append({
                 'id': label.lower().replace(' ', '_'),
