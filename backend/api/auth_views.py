@@ -41,8 +41,10 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         if not login_value or not password:
             raise serializers.ValidationError('Email or username and password are required')
 
+        login_value = login_value.strip()
         user = None
         if '@' in login_value:
+            login_value = login_value.lower()
             user = User.objects.filter(email__iexact=login_value).first()
         else:
             user = User.objects.filter(username__iexact=login_value).first()
@@ -105,17 +107,19 @@ class RegisterView(APIView):
         if not email or not password:
             return Response({'detail': 'Email and password required'}, status=status.HTTP_400_BAD_REQUEST)
 
+        email = email.strip().lower()
+
         if len(password) < 8:
             return Response({'detail': 'Password must be at least 8 characters long'}, status=status.HTTP_400_BAD_REQUEST)
 
-        if User.objects.filter(email=email).exists():
+        if User.objects.filter(email__iexact=email).exists():
             return Response({'detail': 'User with this email already exists'}, status=status.HTTP_400_BAD_REQUEST)
 
         # Generate unique username from email
         base_username = email.split('@')[0]
         username = base_username
         counter = 1
-        while User.objects.filter(username=username).exists():
+        while User.objects.filter(username__iexact=username).exists():
             username = f"{base_username}{counter}"
             counter += 1
 
@@ -198,8 +202,9 @@ class ResendVerificationEmailView(APIView):
         if not email:
             return Response({'detail': 'Email required'}, status=status.HTTP_400_BAD_REQUEST)
         
+        email = email.strip().lower()
         try:
-            user = User.objects.get(email=email)
+            user = User.objects.get(email__iexact=email)
             profile = user.profile
             
             if profile.email_verified:
@@ -312,10 +317,12 @@ class SetPasswordByEmailView(APIView):
         password = request.data.get('password')
         if not email or not password:
             return Response({'detail': 'Email and password are required'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        email = email.strip().lower()
         if len(password) < 8:
             return Response({'detail': 'Password must be at least 8 characters long'}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            user = User.objects.get(email=email)
+            user = User.objects.get(email__iexact=email)
             user.set_password(password)
             user.save()
             return Response({'detail': 'Password set successfully'}, status=status.HTTP_200_OK)
@@ -333,8 +340,10 @@ class PasswordResetRequestView(APIView):
         email = request.data.get('email')
         if not email:
             return Response({'detail': 'Email required'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        email = email.strip().lower()
         try:
-            user = User.objects.get(email=email)
+            user = User.objects.get(email__iexact=email)
         except User.DoesNotExist:
             return Response({'detail': 'If the email exists, a reset link will be sent.'}, status=status.HTTP_200_OK)
 
@@ -426,20 +435,28 @@ class GoogleAuthView(APIView):
         if not email:
             return Response({'detail': 'Google account has no email'}, status=status.HTTP_400_BAD_REQUEST)
 
+        email = email.strip().lower()
+
         # Generate unique username for new users
         base_username = email.split('@')[0]
         username = base_username
         counter = 1
-        while User.objects.filter(username=username).exists():
+        while User.objects.filter(username__iexact=username).exists():
             username = f"{base_username}{counter}"
             counter += 1
 
-        user, created = User.objects.get_or_create(email=email, defaults={
-            'username': username,
-            'first_name': id_info.get('given_name', ''),
-            'last_name': id_info.get('family_name', ''),
-            'is_active': True,
-        })
+        try:
+            user = User.objects.get(email__iexact=email)
+            created = False
+        except User.DoesNotExist:
+            user = User.objects.create(
+                email=email,
+                username=username,
+                first_name=id_info.get('given_name', ''),
+                last_name=id_info.get('family_name', ''),
+                is_active=True
+            )
+            created = True
         
         # Prevent suspended users from logging in via Google
         profile, _ = UserProfile.objects.get_or_create(user=user)
