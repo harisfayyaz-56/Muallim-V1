@@ -172,3 +172,39 @@ export const rejectBooking = async (token: string, bookingId: number): Promise<a
   }
   return response.json();
 };
+
+export const startSession = async (token: string, bookingId: number): Promise<any> => {
+  const response = await fetch(`${API_BASE}/bookings/${bookingId}/start_session/`, {
+    method: 'POST',
+    headers: authHeaders(token),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to start session');
+  }
+  return response.json();
+};
+
+export const endSession = async (token: string, bookingId: number): Promise<any> => {
+  const response = await fetch(`${API_BASE}/bookings/${bookingId}/end_session/`, {
+    method: 'POST',
+    headers: authHeaders(token),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to end session');
+  }
+  return response.json();
+};
+
+export const payExtraFee = async (token: string, bookingId: number): Promise<any> => {
+  const response = await fetch(`${API_BASE}/bookings/${bookingId}/pay_extra/`, {
+    method: 'POST',
+    headers: authHeaders(token),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to process overtime payment');
+  }
+  return response.json();
+};
