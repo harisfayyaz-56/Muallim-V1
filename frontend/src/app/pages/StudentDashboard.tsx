@@ -4,7 +4,7 @@ import { Calendar, MessageSquare, BookOpen, Clock, Star, ExternalLink, ArrowRigh
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { getProfile } from '../../api/profile';
-import { getMyBookings } from '../../api/availability';
+import { getMyBookings, startSession, endSession, payExtraFee } from '../../api/availability';
 import { getThreads } from '../../api/chat';
 import defaultAvatar from '@/assets/def_avatar.avif';
 import { formatSlotTime, DEFAULT_TIMEZONE } from '../../utils/preferences';
@@ -41,6 +41,7 @@ export function StudentDashboard() {
   const [hoursLearned, setHoursLearned] = useState(0);
   const [subjectsCount, setSubjectsCount] = useState(0);
   const [conversations, setConversations] = useState<any[]>([]);
+  const [triggerReload, setTriggerReload] = useState(0);
 
   useEffect(() => {
     const token = localStorage.getItem('muallim_access_token');
@@ -90,6 +91,14 @@ export function StudentDashboard() {
             totalPaid: Number(b.amount),
             meetingLink: b.meeting_link,
             paymentStatus: b.payment_status,
+            sessionStartTutor: b.session_start_tutor,
+            sessionStartStudent: b.session_start_student,
+            sessionStartedAt: b.session_started_at,
+            sessionEndTutor: b.session_end_tutor,
+            sessionEndStudent: b.session_end_student,
+            sessionEndedAt: b.session_ended_at,
+            extraAmount: Number(b.extra_amount || 0),
+            extraPaymentStatus: b.extra_payment_status,
           };
 
           if (isActive) {
@@ -128,7 +137,41 @@ export function StudentDashboard() {
         console.error('StudentDashboard: failed to load profile or bookings', err);
       }
     })();
-  }, []);
+  }, [triggerReload]);
+
+  const handleStartSession = async (bookingId: number) => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await startSession(token, bookingId);
+      setTriggerReload(prev => prev + 1);
+    } catch (err: any) {
+      alert(err.message || 'Failed to start session.');
+    }
+  };
+
+  const handleEndSession = async (bookingId: number) => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await endSession(token, bookingId);
+      setTriggerReload(prev => prev + 1);
+    } catch (err: any) {
+      alert(err.message || 'Failed to end session.');
+    }
+  };
+
+  const handlePayExtra = async (bookingId: number) => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await payExtraFee(token, bookingId);
+      setTriggerReload(prev => prev + 1);
+      alert('Overtime fee paid successfully!');
+    } catch (err: any) {
+      alert(err.message || 'Failed to pay overtime fee.');
+    }
+  };
 
   const sessions = activeTab === 'upcoming' ? upcomingSessions : pastSessions;
 
@@ -285,6 +328,67 @@ export function StudentDashboard() {
                             {session.tutoringMode === 'in_person' && session.studentAddress && (
                               <div className="mt-2 text-xs text-[#0D1B2A] bg-[#F8F6F1] px-2 py-1.5 rounded-lg border border-[rgba(13,27,42,0.04)] inline-block">
                                 <span style={{ fontWeight: 600 }}>Location (In-Person):</span> {session.studentAddress}
+                              </div>
+                            )}
+
+                            {/* Session tracking controls */}
+                            {(session.realStatus === 'approved' || session.realStatus === 'confirmed') && (
+                              <div className="pt-2 border-t border-[rgba(13,27,42,0.04)] mt-2 flex flex-col gap-1 items-start">
+                                {!session.sessionStartedAt ? (
+                                  session.sessionStartStudent ? (
+                                    <span className="text-xs text-[#9CA3AF] italic">Waiting for tutor to start...</span>
+                                  ) : (
+                                    <div className="flex flex-col gap-1 items-start">
+                                      {session.sessionStartTutor && (
+                                        <span className="text-xs text-emerald-600 font-semibold">Tutor is waiting to start!</span>
+                                      )}
+                                      <button
+                                        onClick={() => handleStartSession(Number(session.id))}
+                                        className="px-3 py-1.5 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                                      >
+                                        Start Session
+                                      </button>
+                                    </div>
+                                  )
+                                ) : !session.sessionEndedAt ? (
+                                  session.sessionEndStudent ? (
+                                    <span className="text-xs text-[#9CA3AF] italic">Waiting for tutor to end...</span>
+                                  ) : (
+                                    <div className="flex flex-col gap-1 items-start">
+                                      {session.sessionEndTutor && (
+                                        <span className="text-xs text-emerald-600 font-semibold">Tutor has ended. Confirm end!</span>
+                                      )}
+                                      <button
+                                        onClick={() => handleEndSession(Number(session.id))}
+                                        className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                                      >
+                                        End Session
+                                      </button>
+                                    </div>
+                                  )
+                                ) : null}
+                              </div>
+                            )}
+
+                            {session.realStatus === 'completed' && session.extraAmount > 0 && (
+                              <div className="mt-2 text-xs bg-amber-500/10 border border-amber-500/20 p-2.5 rounded-xl max-w-xs space-y-2">
+                                <div className="flex justify-between font-semibold text-[#0D1B2A] gap-4">
+                                  <span>Overtime Fee:</span>
+                                  <span>AED {session.extraAmount.toFixed(2)}</span>
+                                </div>
+                                <div className="flex justify-between items-center gap-4 text-[10px]">
+                                  <span className="text-[#9CA3AF]">Status:</span>
+                                  {session.extraPaymentStatus === 'completed' ? (
+                                    <span className="text-emerald-600 font-bold text-xs">Paid</span>
+                                  ) : (
+                                    <button
+                                      onClick={() => handlePayExtra(Number(session.id))}
+                                      className="px-2.5 py-1 bg-[#0D1B2A] hover:bg-[#1a2d45] text-white rounded-lg font-semibold transition-colors"
+                                    >
+                                      Pay Extra Fee
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                             )}
                           </div>

@@ -4,7 +4,7 @@ import { Calendar, DollarSign, Users, Clock, Star, Settings, ExternalLink, Check
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { getProfile, getTeacherProfile } from '../../api/profile';
-import { getMyAvailability, getMyBookings, approveBooking, rejectBooking } from '../../api/availability';
+import { getMyAvailability, getMyBookings, approveBooking, rejectBooking, startSession, endSession } from '../../api/availability';
 import defaultAvatar from '@/assets/def_avatar.avif';
 import { DAYS_SHORT, TIME_SLOTS, EMPTY_GRID, countWeeklySlots } from '../utils/availability';
 import { getTimezoneAbbr, formatSlotTime, DEFAULT_TIMEZONE } from '../../utils/preferences';
@@ -61,6 +61,14 @@ export function TeacherDashboard() {
           meetingLink: b.meeting_link,
           scheduledDate: b.scheduled_date,
           paymentStatus: b.payment_status,
+          sessionStartTutor: b.session_start_tutor,
+          sessionStartStudent: b.session_start_student,
+          sessionStartedAt: b.session_started_at,
+          sessionEndTutor: b.session_end_tutor,
+          sessionEndStudent: b.session_end_student,
+          sessionEndedAt: b.session_ended_at,
+          extraAmount: Number(b.extra_amount || 0),
+          extraPaymentStatus: b.extra_payment_status,
         };
 
         if (isActive) {
@@ -108,6 +116,28 @@ export function TeacherDashboard() {
       await fetchBookings(token, teacherTimezone);
     } catch (err: any) {
       alert(err.message || 'Failed to reject booking.');
+    }
+  };
+
+  const handleStartSession = async (bookingId: number) => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await startSession(token, bookingId);
+      await fetchBookings(token, teacherTimezone);
+    } catch (err: any) {
+      alert(err.message || 'Failed to start session.');
+    }
+  };
+
+  const handleEndSession = async (bookingId: number) => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await endSession(token, bookingId);
+      await fetchBookings(token, teacherTimezone);
+    } catch (err: any) {
+      alert(err.message || 'Failed to end session.');
     }
   };
 
@@ -333,6 +363,44 @@ export function TeacherDashboard() {
                               <span style={{ fontWeight: 600 }}>Addr:</span> {s.studentAddress}
                             </p>
                           )}
+                          
+                          {(s.realStatus === 'approved' || s.realStatus === 'confirmed') && (
+                            <div className="pt-2 border-t border-[rgba(13,27,42,0.04)] mt-2 flex flex-col gap-1">
+                              {!s.sessionStartedAt ? (
+                                s.sessionStartTutor ? (
+                                  <span className="text-[10px] text-[#9CA3AF] italic">Waiting for student to start...</span>
+                                ) : (
+                                  <div className="flex flex-col gap-1">
+                                    {s.sessionStartStudent && (
+                                      <span className="text-[10px] text-emerald-600 font-semibold">Student is waiting to start!</span>
+                                    )}
+                                    <button
+                                      onClick={() => handleStartSession(Number(s.id))}
+                                      className="w-full text-center py-1 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded text-[10px] font-semibold transition-colors"
+                                    >
+                                      Start Session
+                                    </button>
+                                  </div>
+                                )
+                              ) : !s.sessionEndedAt ? (
+                                s.sessionEndTutor ? (
+                                  <span className="text-[10px] text-[#9CA3AF] italic">Waiting for student to end...</span>
+                                ) : (
+                                  <div className="flex flex-col gap-1">
+                                    {s.sessionEndStudent && (
+                                      <span className="text-[10px] text-emerald-600 font-semibold">Student has ended. Confirm end!</span>
+                                    )}
+                                    <button
+                                      onClick={() => handleEndSession(Number(s.id))}
+                                      className="w-full text-center py-1 bg-red-600 hover:bg-red-700 text-white rounded text-[10px] font-semibold transition-colors"
+                                    >
+                                      End Session
+                                    </button>
+                                  </div>
+                                )
+                              ) : null}
+                            </div>
+                          )}
                         </div>
                       ))
                     )}
@@ -401,10 +469,58 @@ export function TeacherDashboard() {
                             </a>
                           </div>
                         )}
-                        {session.tutoringMode === 'remote' && session.realStatus === 'pending' && (
-                          <p className="text-[#9CA3AF] text-xs mt-1 italic">
-                            Meeting link will be visible once approved.
-                          </p>
+                        {/* Session tracking controls */}
+                        {(session.realStatus === 'approved' || session.realStatus === 'confirmed') && (
+                          <div className="pt-2 border-t border-[rgba(13,27,42,0.04)] mt-2 flex flex-col gap-1 items-start">
+                            {!session.sessionStartedAt ? (
+                              session.sessionStartTutor ? (
+                                <span className="text-xs text-[#9CA3AF] italic">Waiting for student to start...</span>
+                              ) : (
+                                <div className="flex flex-col gap-1 items-start">
+                                  {session.sessionStartStudent && (
+                                    <span className="text-xs text-emerald-600 font-semibold">Student is waiting to start!</span>
+                                  )}
+                                  <button
+                                    onClick={() => handleStartSession(Number(session.id))}
+                                    className="px-3 py-1.5 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                                  >
+                                    Start Session
+                                  </button>
+                                </div>
+                              )
+                            ) : !session.sessionEndedAt ? (
+                              session.sessionEndTutor ? (
+                                <span className="text-xs text-[#9CA3AF] italic">Waiting for student to end...</span>
+                              ) : (
+                                <div className="flex flex-col gap-1 items-start">
+                                  {session.sessionEndStudent && (
+                                    <span className="text-xs text-emerald-600 font-semibold">Student has ended. Confirm end!</span>
+                                  )}
+                                  <button
+                                    onClick={() => handleEndSession(Number(session.id))}
+                                    className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                                  >
+                                    End Session
+                                  </button>
+                                </div>
+                              )
+                            ) : null}
+                          </div>
+                        )}
+
+                        {session.realStatus === 'completed' && session.extraAmount > 0 && (
+                          <div className="mt-2 text-xs bg-amber-500/10 border border-amber-500/20 p-2.5 rounded-xl max-w-xs space-y-1">
+                            <div className="flex justify-between font-semibold text-[#0D1B2A] gap-4">
+                              <span>Overtime Fee:</span>
+                              <span>AED {session.extraAmount.toFixed(2)}</span>
+                            </div>
+                            <div className="flex justify-between text-[10px]">
+                              <span className="text-[#9CA3AF]">Status:</span>
+                              <span className={session.extraPaymentStatus === 'completed' ? 'text-emerald-600 font-bold' : 'text-amber-600 font-bold animate-pulse'}>
+                                {session.extraPaymentStatus === 'completed' ? 'Paid' : 'Pending Student Payment'}
+                              </span>
+                            </div>
+                          </div>
                         )}
                       </div>
                       <div className="text-right flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 shrink-0">
