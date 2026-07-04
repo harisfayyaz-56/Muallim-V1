@@ -203,3 +203,91 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             payment.save()
             
         return Response(BookingSerializer(booking, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def start_session(self, request, pk=None):
+        booking = self.get_object()
+        user = request.user
+        
+        # Verify user is either the teacher or student of this booking
+        if booking.teacher.user != user and booking.student != user:
+            return Response({'detail': 'Only the student or assigned teacher can start this session.'}, status=status.HTTP_403_FORBIDDEN)
+            
+        if booking.status not in ['approved', 'confirmed']:
+            return Response({'detail': 'This session cannot be started.'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        if user == booking.teacher.user:
+            booking.session_start_tutor = timezone.now()
+        elif user == booking.student:
+            booking.session_start_student = timezone.now()
+            
+        if booking.session_start_tutor and booking.session_start_student:
+            booking.session_started_at = timezone.now()
+            booking.status = 'confirmed'
+            
+        booking.save()
+        return Response(BookingSerializer(booking, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def end_session(self, request, pk=None):
+        booking = self.get_object()
+        user = request.user
+        
+        # Verify user is either the teacher or student of this booking
+        if booking.teacher.user != user and booking.student != user:
+            return Response({'detail': 'Only the student or assigned teacher can end this session.'}, status=status.HTTP_403_FORBIDDEN)
+            
+        if not booking.session_started_at:
+            return Response({'detail': 'Session has not started yet.'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        if user == booking.teacher.user:
+            booking.session_end_tutor = timezone.now()
+        elif user == booking.student:
+            booking.session_end_student = timezone.now()
+            
+        if booking.session_end_tutor and booking.session_end_student:
+            booking.session_ended_at = timezone.now()
+            booking.status = 'completed'
+            booking.completed_at = timezone.now()
+            
+            # Calculate duration and overtime
+            duration_sec = (booking.session_ended_at - booking.session_started_at).total_seconds()
+            duration_mins = duration_sec / 60.0
+            
+            if duration_mins > booking.duration_minutes:
+                overtime_mins = Decimal(str(duration_mins)) - Decimal(str(booking.duration_minutes))
+                rate_per_min = Decimal(str(booking.amount)) / Decimal(str(booking.duration_minutes))
+                extra = rate_per_min * overtime_mins
+                booking.extra_amount = Decimal(round(extra, 2))
+                booking.extra_payment_status = 'pending'
+            else:
+                booking.extra_amount = Decimal('0.00')
+                booking.extra_payment_status = 'completed' # no payment needed
+
+            # Release the main booking escrow payment
+            if hasattr(booking, 'payment'):
+                payment = booking.payment
+                payment.payment_status = 'released_mock'
+                payment.save()
+                
+        booking.save()
+        return Response(BookingSerializer(booking, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def pay_extra(self, request, pk=None):
+        booking = self.get_object()
+        user = request.user
+        
+        # Verify current user is the student of this booking
+        if booking.student != user:
+            return Response({'detail': 'Only the student can pay for overtime charges.'}, status=status.HTTP_403_FORBIDDEN)
+            
+        if booking.extra_amount <= 0:
+            return Response({'detail': 'No overtime charge recorded for this session.'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        if booking.extra_payment_status == 'completed':
+            return Response({'detail': 'Overtime charge is already paid.'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        booking.extra_payment_status = 'completed'
+        booking.save()
+        return Response(BookingSerializer(booking, context={'request': request}).data)
