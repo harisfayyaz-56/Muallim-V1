@@ -231,3 +231,90 @@ class BookingWorkflowTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         available_slots = [slot['time'] for slot in response.data['slots']]
         self.assertIn('14:00', available_slots)
+
+    def test_session_start_end_workflow(self):
+        from decimal import Decimal
+        # Create a booking
+        next_monday = datetime.now(self.tz) + timedelta(days=(0 - datetime.now(self.tz).weekday()) % 7)
+        if next_monday.date() == datetime.now(self.tz).date():
+            next_monday += timedelta(days=7)
+        scheduled_date = datetime.combine(next_monday.date(), time(12, 0), tzinfo=self.tz).astimezone(zoneinfo.ZoneInfo('UTC'))
+
+        booking = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Lesson',
+            scheduled_date=scheduled_date,
+            duration_minutes=60,
+            amount=100.00,
+            status='approved',
+            tutoring_mode='remote',
+        )
+        payment = Payment.objects.create(
+            booking=booking,
+            student=self.student_user,
+            teacher=self.teacher,
+            amount=100.00,
+            commission=12.00,
+            teacher_earns=88.00,
+            payment_method='mock',
+            payment_status='holding_mock',
+            transaction_id='tx_session'
+        )
+
+        # 1. Student clicks start session
+        self.client.force_authenticate(user=self.student_user)
+        response = self.client.post(f'/api/bookings/{booking.id}/start_session/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        booking.refresh_from_db()
+        self.assertIsNotNone(booking.session_start_student)
+        self.assertIsNone(booking.session_start_tutor)
+        self.assertIsNone(booking.session_started_at)
+
+        # 2. Teacher clicks start session -> should set session_started_at
+        self.client.force_authenticate(user=self.teacher_user)
+        response = self.client.post(f'/api/bookings/{booking.id}/start_session/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        booking.refresh_from_db()
+        self.assertIsNotNone(booking.session_start_tutor)
+        self.assertIsNotNone(booking.session_started_at)
+        self.assertEqual(booking.status, 'confirmed')
+
+        # 3. Student clicks end session
+        self.client.force_authenticate(user=self.student_user)
+        response = self.client.post(f'/api/bookings/{booking.id}/end_session/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        booking.refresh_from_db()
+        self.assertIsNotNone(booking.session_end_student)
+        self.assertIsNone(booking.session_end_tutor)
+        self.assertIsNone(booking.session_ended_at)
+
+        # Force started_at to be exactly 70 minutes ago to test overtime calculation
+        from django.utils import timezone
+        booking.session_started_at = timezone.now() - timedelta(minutes=70)
+        booking.save()
+
+        # 4. Teacher clicks end session -> should set session_ended_at, complete booking, compute extra
+        self.client.force_authenticate(user=self.teacher_user)
+        response = self.client.post(f'/api/bookings/{booking.id}/end_session/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        booking.refresh_from_db()
+        payment.refresh_from_db()
+        
+        self.assertIsNotNone(booking.session_ended_at)
+        self.assertEqual(booking.status, 'completed')
+        self.assertEqual(payment.payment_status, 'released_mock')
+        
+        # Calculated extra amount:
+        # rate_per_min = 100.00 / 60 = 1.6666...
+        # overtime = 10 mins
+        # extra = 16.67 AED
+        self.assertEqual(booking.extra_amount, Decimal('16.67'))
+        self.assertEqual(booking.extra_payment_status, 'pending')
+
+        # 5. Pay extra fee
+        self.client.force_authenticate(user=self.student_user)
+        response = self.client.post(f'/api/bookings/{booking.id}/pay_extra/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        booking.refresh_from_db()
+        self.assertEqual(booking.extra_payment_status, 'completed')
