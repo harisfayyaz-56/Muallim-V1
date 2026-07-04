@@ -3,6 +3,19 @@ from django.contrib.auth.models import User
 from django.core.validators import MinValueValidator
 
 
+PAYMENT_STATUS_CHOICES = (
+    ('pending', 'Pending'),
+    ('completed', 'Completed'),
+    ('failed', 'Failed'),
+    ('refunded', 'Refunded'),
+    ('paid_mock', 'Paid Mock'),
+    ('holding_mock', 'Holding Mock'),
+    ('failed_mock', 'Failed Mock'),
+    ('refunded_mock', 'Refunded Mock'),
+    ('released_mock', 'Released Mock'),
+)
+
+
 class Booking(models.Model):
     """Lesson bookings between students and teachers"""
     STATUS_CHOICES = (
@@ -32,6 +45,17 @@ class Booking(models.Model):
     student_address = models.TextField(blank=True, null=True, help_text="Address of the student for In-Person lessons")
     meeting_link = models.URLField(blank=True, null=True, help_text="Zoom/Google Meet link")
     notes = models.TextField(blank=True, null=True)
+    
+    # Session start/end confirmations and timing
+    session_start_tutor = models.DateTimeField(blank=True, null=True)
+    session_start_student = models.DateTimeField(blank=True, null=True)
+    session_started_at = models.DateTimeField(blank=True, null=True)
+    session_end_tutor = models.DateTimeField(blank=True, null=True)
+    session_end_student = models.DateTimeField(blank=True, null=True)
+    session_ended_at = models.DateTimeField(blank=True, null=True)
+    extra_amount = models.DecimalField(max_digits=8, decimal_places=2, default=0.00)
+    extra_payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='pending')
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     completed_at = models.DateTimeField(blank=True, null=True)
@@ -74,17 +98,7 @@ class Dispute(models.Model):
 
 class Payment(models.Model):
     """Payment records for bookings"""
-    PAYMENT_STATUS_CHOICES = (
-        ('pending', 'Pending'),
-        ('completed', 'Completed'),
-        ('failed', 'Failed'),
-        ('refunded', 'Refunded'),
-        ('paid_mock', 'Paid Mock'),
-        ('holding_mock', 'Holding Mock'),
-        ('failed_mock', 'Failed Mock'),
-        ('refunded_mock', 'Refunded Mock'),
-        ('released_mock', 'Released Mock'),
-    )
+    PAYMENT_STATUS_CHOICES = PAYMENT_STATUS_CHOICES
 
     PAYMENT_METHOD_CHOICES = (
         ('card', 'Credit/Debit Card'),
