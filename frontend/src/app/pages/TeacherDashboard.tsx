@@ -14,7 +14,7 @@ const DAYS = DAYS_SHORT;
 export function TeacherDashboard() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'overview' | 'sessions' | 'availability'>('overview');
-  const [sessionSubTab, setSessionSubTab] = useState<'upcoming' | 'completed'>('upcoming');
+  const [sessionSubTab, setSessionSubTab] = useState<'upcoming' | 'completed' | 'rejected'>('upcoming');
   const [teacherName, setTeacherName] = useState('Teacher');
   const [teacherAvatar, setTeacherAvatar] = useState(defaultAvatar);
   const [profileStatus, setProfileStatus] = useState<'approved' | 'pending' | 'rejected'>('pending');
@@ -22,6 +22,7 @@ export function TeacherDashboard() {
   const [teacherTimezone, setTeacherTimezone] = useState(DEFAULT_TIMEZONE);
   const [upcomingSessions, setUpcomingSessions] = useState<any[]>([]);
   const [pastSessions, setPastSessions] = useState<any[]>([]);
+  const [rejectedSessions, setRejectedSessions] = useState<any[]>([]);
   const [earningsThisMonth, setEarningsThisMonth] = useState(0);
   const [studentCount, setStudentCount] = useState(0);
 
@@ -30,6 +31,7 @@ export function TeacherDashboard() {
       const bookings = await getMyBookings(token, 'teacher');
       const upcoming: any[] = [];
       const past: any[] = [];
+      const rejected: any[] = [];
       let totalEarnings = 0;
       const activeStudents = new Set<string>();
 
@@ -40,8 +42,7 @@ export function TeacherDashboard() {
         const hasPassed = sessionEnd.getTime() < now.getTime();
 
         const isConfirmedOrPending = b.status === 'confirmed' || b.status === 'pending' || b.status === 'approved';
-        const isRejectedOrCancelled = b.status === 'rejected' || b.status === 'cancelled';
-        const isActive = (isConfirmedOrPending || isRejectedOrCancelled) && !hasPassed;
+        const isActive = isConfirmedOrPending && !hasPassed;
 
         const session = {
           id: String(b.id),
@@ -54,7 +55,7 @@ export function TeacherDashboard() {
           date: new Date(b.scheduled_date).toLocaleDateString('en-AE', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' }),
           time: formatSlotTime(b.scheduled_date, tz),
           duration: b.duration_minutes,
-          status: isActive ? 'upcoming' : (b.status === 'completed' || (isConfirmedOrPending && hasPassed) ? 'completed' : b.status),
+          status: b.status === 'rejected' ? 'rejected' : (isActive ? 'upcoming' : (b.status === 'completed' || (isConfirmedOrPending && hasPassed) ? 'completed' : b.status)),
           realStatus: b.status,
           tutoringMode: b.tutoring_mode,
           studentAddress: b.student_address,
@@ -72,7 +73,9 @@ export function TeacherDashboard() {
           extraPaymentStatus: b.extra_payment_status,
         };
 
-        if (isActive) {
+        if (b.status === 'rejected') {
+          rejected.push(session);
+        } else if (isActive) {
           upcoming.push(session);
         } else {
           if (b.status === 'completed' || (isConfirmedOrPending && hasPassed)) {
@@ -88,9 +91,11 @@ export function TeacherDashboard() {
 
       upcoming.sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime());
       past.sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime());
+      rejected.sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime());
 
       setUpcomingSessions(upcoming);
       setPastSessions(past);
+      setRejectedSessions(rejected);
       setEarningsThisMonth(totalEarnings);
       setStudentCount(activeStudents.size);
     } catch (err) {
@@ -199,7 +204,7 @@ export function TeacherDashboard() {
   ];
   const maxEarnings = Math.max(...earningsData.map(d => d.amount));
 
-  const filteredSessions = sessionSubTab === 'upcoming' ? upcomingSessions : pastSessions;
+  const filteredSessions = sessionSubTab === 'upcoming' ? upcomingSessions : sessionSubTab === 'completed' ? pastSessions : rejectedSessions;
 
   return (
     <div className="min-h-screen bg-[#F8F6F1]">
@@ -421,7 +426,7 @@ export function TeacherDashboard() {
               <div className="px-5 py-4 border-b border-[rgba(13,27,42,0.06)] flex items-center justify-between flex-wrap gap-2">
                 <h3 style={{ fontFamily: 'Fraunces, serif', fontWeight: 600, fontSize: '1.1rem', color: '#0D1B2A' }}>My Sessions</h3>
                 <div className="flex bg-[#F8F6F1] rounded-xl p-1 gap-1">
-                  {(['upcoming', 'completed'] as const).map(subTab => (
+                  {(['upcoming', 'completed', 'rejected'] as const).map(subTab => (
                     <button
                       key={subTab}
                       onClick={() => setSessionSubTab(subTab)}
