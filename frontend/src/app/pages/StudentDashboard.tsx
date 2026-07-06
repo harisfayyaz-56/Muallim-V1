@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router';
-import { Calendar, MessageSquare, BookOpen, Clock, Star, ExternalLink, ArrowRight, TrendingUp } from 'lucide-react';
+import { Calendar, MessageSquare, BookOpen, Clock, Star, ExternalLink, ArrowRight, TrendingUp, CreditCard, Shield, X } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { getProfile } from '../../api/profile';
@@ -43,6 +43,14 @@ export function StudentDashboard() {
   const [subjectsCount, setSubjectsCount] = useState(0);
   const [conversations, setConversations] = useState<any[]>([]);
   const [triggerReload, setTriggerReload] = useState(0);
+
+  // States for overtime payment modal
+  const [payingExtraBooking, setPayingExtraBooking] = useState<any | null>(null);
+  const [extraCardNumber, setExtraCardNumber] = useState('');
+  const [extraExpiry, setExtraExpiry] = useState('');
+  const [extraCvv, setExtraCvv] = useState('');
+  const [isProcessingExtra, setIsProcessingExtra] = useState(false);
+  const [extraError, setExtraError] = useState('');
 
   useEffect(() => {
     const token = localStorage.getItem('muallim_access_token');
@@ -166,15 +174,37 @@ export function StudentDashboard() {
     }
   };
 
-  const handlePayExtra = async (bookingId: number) => {
+  const handlePayExtra = (booking: any) => {
+    setPayingExtraBooking(booking);
+    setExtraCardNumber('');
+    setExtraExpiry('');
+    setExtraCvv('');
+    setIsProcessingExtra(false);
+    setExtraError('');
+  };
+
+  const handlePayExtraConfirm = async () => {
+    if (!payingExtraBooking) return;
+    if (!extraCardNumber.trim() || !extraExpiry.trim() || !extraCvv.trim()) {
+      setExtraError('Please fill in all payment details.');
+      return;
+    }
+    setIsProcessingExtra(true);
+    setExtraError('');
     const token = localStorage.getItem('muallim_access_token');
-    if (!token) return;
+    if (!token) {
+      setIsProcessingExtra(false);
+      return;
+    }
     try {
-      await payExtraFee(token, bookingId);
+      await payExtraFee(token, Number(payingExtraBooking.id));
       setTriggerReload(prev => prev + 1);
+      setPayingExtraBooking(null);
       alert('Overtime fee paid successfully!');
     } catch (err: any) {
-      alert(err.message || 'Failed to pay overtime fee.');
+      setExtraError(err.message || 'Failed to pay overtime fee.');
+    } finally {
+      setIsProcessingExtra(false);
     }
   };
 
@@ -387,7 +417,7 @@ export function StudentDashboard() {
                                     <span className="text-emerald-600 font-bold text-xs">Paid</span>
                                   ) : (
                                     <button
-                                      onClick={() => handlePayExtra(Number(session.id))}
+                                      onClick={() => handlePayExtra(session)}
                                       className="px-2.5 py-1 bg-[#0D1B2A] hover:bg-[#1a2d45] text-white rounded-lg font-semibold transition-colors"
                                     >
                                       Pay Extra Fee
@@ -466,6 +496,106 @@ export function StudentDashboard() {
           </div>
         </div>
       </div>
+      {payingExtraBooking && (
+        <div className="fixed inset-0 bg-[#0D1B2A]/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl border border-[rgba(13,27,42,0.06)] shadow-2xl max-w-md w-full overflow-hidden">
+            <div className="px-6 py-5 border-b border-[rgba(13,27,42,0.06)] flex items-center justify-between">
+              <h3 style={{ fontFamily: 'Fraunces, serif', fontWeight: 700, fontSize: '1.25rem', color: '#0D1B2A' }}>
+                Overtime Payment
+              </h3>
+              <button 
+                onClick={() => setPayingExtraBooking(null)}
+                className="text-[#9CA3AF] hover:text-[#0D1B2A] transition-colors p-1 rounded-lg hover:bg-[#F8F6F1]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              {/* Session / Booking Info */}
+              <div className="bg-[#F8F6F1] rounded-xl p-4 space-y-2 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-[#9CA3AF]">Tutor:</span>
+                  <span className="text-[#0D1B2A] font-semibold">{payingExtraBooking.teacherName}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#9CA3AF]">Subject:</span>
+                  <span className="text-[#0D1B2A] font-semibold">{payingExtraBooking.subject}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#9CA3AF]">Date & Time:</span>
+                  <span className="text-[#0D1B2A] font-semibold text-right">{payingExtraBooking.date} · {payingExtraBooking.time}</span>
+                </div>
+                <div className="flex justify-between border-t border-[rgba(13,27,42,0.06)] pt-2 mt-2">
+                  <span className="text-[#9CA3AF]">Overtime Fee:</span>
+                  <span className="text-[#C8962A] font-bold">AED {payingExtraBooking.extraAmount.toFixed(2)}</span>
+                </div>
+              </div>
+
+              {/* Card Form */}
+              <div className="space-y-3">
+                <label className="block text-xs text-[#9CA3AF] font-bold uppercase tracking-wider">
+                  Payment Details
+                </label>
+                <div className="flex items-center gap-3 border border-[rgba(13,27,42,0.15)] rounded-xl p-3 bg-[#F8F6F1]/30 focus-within:border-[#C8962A] transition-colors">
+                  <CreditCard className="w-5 h-5 text-[#9CA3AF]" />
+                  <input 
+                    type="text"
+                    placeholder="Card number" 
+                    value={extraCardNumber}
+                    onChange={e => setExtraCardNumber(e.target.value)}
+                    className="flex-1 text-sm text-[#0D1B2A] focus:outline-none bg-transparent" 
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <input 
+                    type="text"
+                    placeholder="MM / YY" 
+                    value={extraExpiry}
+                    onChange={e => setExtraExpiry(e.target.value)}
+                    className="px-4 py-3 border border-[rgba(13,27,42,0.15)] rounded-xl text-sm text-[#0D1B2A] focus:outline-none focus:border-[#C8962A] bg-[#F8F6F1]/30 transition-colors" 
+                  />
+                  <input 
+                    type="password"
+                    placeholder="CVV" 
+                    value={extraCvv}
+                    onChange={e => setExtraCvv(e.target.value)}
+                    className="px-4 py-3 border border-[rgba(13,27,42,0.15)] rounded-xl text-sm text-[#0D1B2A] focus:outline-none focus:border-[#C8962A] bg-[#F8F6F1]/30 transition-colors" 
+                  />
+                </div>
+              </div>
+
+              {extraError && (
+                <div className="p-3 text-red-600 bg-red-50 border border-red-200 rounded-xl text-xs">
+                  {extraError}
+                </div>
+              )}
+
+              {/* Action Buttons */}
+              <div className="flex gap-3 pt-2">
+                <button
+                  onClick={() => setPayingExtraBooking(null)}
+                  disabled={isProcessingExtra}
+                  className="flex-1 py-3 border border-[rgba(13,27,42,0.15)] text-[#6B7280] rounded-xl text-sm hover:bg-[#F8F6F1] transition-colors font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handlePayExtraConfirm}
+                  disabled={isProcessingExtra || !extraCardNumber.trim() || !extraExpiry.trim() || !extraCvv.trim()}
+                  className="flex-1 py-3 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded-xl text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-semibold shadow-md shadow-[#C8962A]/20"
+                >
+                  {isProcessingExtra ? 'Processing...' : `Pay AED ${payingExtraBooking.extraAmount.toFixed(2)}`}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-center gap-1.5 text-[#9CA3AF] text-[10px]">
+                <Shield className="w-3.5 h-3.5" /> Secure payments by Stripe
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>
