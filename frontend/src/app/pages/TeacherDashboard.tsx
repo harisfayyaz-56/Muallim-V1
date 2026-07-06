@@ -446,7 +446,7 @@ export function TeacherDashboard() {
             const bookedKeys = new Set<string>();
             [...upcomingSessions, ...pastSessions].forEach((s: any) => {
               const isBlockingStatus = s.realStatus === 'pending' || s.realStatus === 'approved' || s.realStatus === 'confirmed';
-              if (s.scheduledDate && isBlockingStatus) {
+              if (s.status === 'upcoming' && s.scheduledDate && isBlockingStatus) {
                 try {
                   const d = new Date(s.scheduledDate);
                   const dayName = d.toLocaleDateString('en-US', { timeZone: teacherTimezone, weekday: 'short' });
