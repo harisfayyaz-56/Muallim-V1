@@ -31,12 +31,13 @@ const formatMessageTime = (ts: string) => {
 };
 
 export function StudentDashboard() {
-  const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
+  const [activeTab, setActiveTab] = useState<'upcoming' | 'past' | 'rejected'>('upcoming');
   const [userName, setUserName] = useState('');
   const [userAvatar, setUserAvatar] = useState(defaultAvatar);
   const [userTimezone, setUserTimezone] = useState(DEFAULT_TIMEZONE);
   const [upcomingSessions, setUpcomingSessions] = useState<any[]>([]);
   const [pastSessions, setPastSessions] = useState<any[]>([]);
+  const [rejectedSessions, setRejectedSessions] = useState<any[]>([]);
   const [completedSessionsCount, setCompletedSessionsCount] = useState(0);
   const [hoursLearned, setHoursLearned] = useState(0);
   const [subjectsCount, setSubjectsCount] = useState(0);
@@ -59,6 +60,7 @@ export function StudentDashboard() {
         const bookings = await getMyBookings(token, 'student');
         const upcoming: any[] = [];
         const past: any[] = [];
+        const rejected: any[] = [];
         let completedCount = 0;
         let learnedMinutes = 0;
         const uniqueSubjects = new Set<string>();
@@ -70,8 +72,7 @@ export function StudentDashboard() {
           const hasPassed = sessionEnd.getTime() < now.getTime();
 
           const isConfirmedOrPending = b.status === 'confirmed' || b.status === 'pending' || b.status === 'approved';
-          const isRejectedOrCancelled = b.status === 'rejected' || b.status === 'cancelled';
-          const isActive = (isConfirmedOrPending || isRejectedOrCancelled) && !hasPassed;
+          const isActive = isConfirmedOrPending && !hasPassed;
 
           const session = {
             id: String(b.id),
@@ -84,7 +85,7 @@ export function StudentDashboard() {
             date: b.scheduled_date,
             time: formatSlotTime(b.scheduled_date, tz),
             duration: b.duration_minutes,
-            status: isActive ? 'upcoming' : (b.status === 'completed' || (isConfirmedOrPending && hasPassed) ? 'completed' : b.status),
+            status: b.status === 'rejected' ? 'rejected' : (isActive ? 'upcoming' : (b.status === 'completed' || (isConfirmedOrPending && hasPassed) ? 'completed' : b.status)),
             realStatus: b.status,
             tutoringMode: b.tutoring_mode,
             studentAddress: b.student_address,
@@ -101,7 +102,9 @@ export function StudentDashboard() {
             extraPaymentStatus: b.extra_payment_status,
           };
 
-          if (isActive) {
+          if (b.status === 'rejected') {
+            rejected.push(session);
+          } else if (isActive) {
             upcoming.push(session);
           } else {
             if (b.status === 'completed' || (isConfirmedOrPending && hasPassed)) {
@@ -119,9 +122,11 @@ export function StudentDashboard() {
         // Sort bookings in ascending order (nearest sessions first)
         upcoming.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
         past.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+        rejected.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
         setUpcomingSessions(upcoming);
         setPastSessions(past);
+        setRejectedSessions(rejected);
         setCompletedSessionsCount(completedCount);
         setHoursLearned(Math.round(learnedMinutes / 60));
         setSubjectsCount(uniqueSubjects.size);
@@ -173,7 +178,7 @@ export function StudentDashboard() {
     }
   };
 
-  const sessions = activeTab === 'upcoming' ? upcomingSessions : pastSessions;
+  const sessions = activeTab === 'upcoming' ? upcomingSessions : activeTab === 'past' ? pastSessions : rejectedSessions;
 
   return (
     <div className="min-h-screen bg-[#F8F6F1]">
@@ -238,7 +243,7 @@ export function StudentDashboard() {
                     My Sessions
                   </h2>
                   <div className="flex bg-[#F8F6F1] rounded-xl p-1 gap-1">
-                    {(['upcoming', 'past'] as const).map(tab => (
+                    {(['upcoming', 'past', 'rejected'] as const).map(tab => (
                       <button
                         key={tab}
                         onClick={() => setActiveTab(tab)}
