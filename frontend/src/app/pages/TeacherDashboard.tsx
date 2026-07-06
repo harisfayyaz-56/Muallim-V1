@@ -14,6 +14,7 @@ const DAYS = DAYS_SHORT;
 export function TeacherDashboard() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'overview' | 'sessions' | 'availability'>('overview');
+  const [sessionSubTab, setSessionSubTab] = useState<'upcoming' | 'completed'>('upcoming');
   const [teacherName, setTeacherName] = useState('Teacher');
   const [teacherAvatar, setTeacherAvatar] = useState(defaultAvatar);
   const [profileStatus, setProfileStatus] = useState<'approved' | 'pending' | 'rejected'>('pending');
@@ -197,6 +198,8 @@ export function TeacherDashboard() {
     { month: 'Jan', amount: 1800 },
   ];
   const maxEarnings = Math.max(...earningsData.map(d => d.amount));
+
+  const filteredSessions = sessionSubTab === 'upcoming' ? upcomingSessions : pastSessions;
 
   return (
     <div className="min-h-screen bg-[#F8F6F1]">
@@ -415,16 +418,32 @@ export function TeacherDashboard() {
 
           {activeTab === 'sessions' && (
             <div className="bg-white rounded-2xl border border-[rgba(13,27,42,0.06)] overflow-hidden">
-              <div className="px-5 py-4 border-b border-[rgba(13,27,42,0.06)]">
-                <h3 style={{ fontFamily: 'Fraunces, serif', fontWeight: 600, fontSize: '1.1rem', color: '#0D1B2A' }}>All Sessions</h3>
+              <div className="px-5 py-4 border-b border-[rgba(13,27,42,0.06)] flex items-center justify-between flex-wrap gap-2">
+                <h3 style={{ fontFamily: 'Fraunces, serif', fontWeight: 600, fontSize: '1.1rem', color: '#0D1B2A' }}>My Sessions</h3>
+                <div className="flex bg-[#F8F6F1] rounded-xl p-1 gap-1">
+                  {(['upcoming', 'completed'] as const).map(subTab => (
+                    <button
+                      key={subTab}
+                      onClick={() => setSessionSubTab(subTab)}
+                      className={`px-3 py-1.5 rounded-lg text-xs capitalize transition-colors ${
+                        sessionSubTab === subTab
+                          ? 'bg-white text-[#0D1B2A] shadow-sm'
+                          : 'text-[#9CA3AF]'
+                      }`}
+                      style={{ fontWeight: sessionSubTab === subTab ? 600 : 400 }}
+                    >
+                      {subTab}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className="divide-y divide-[rgba(13,27,42,0.06)]">
-                {[...upcomingSessions, ...pastSessions].length === 0 ? (
+                {filteredSessions.length === 0 ? (
                   <div className="px-5 py-8 text-center text-[#9CA3AF] text-sm">
-                    No sessions found
+                    No {sessionSubTab} sessions found
                   </div>
                 ) : (
-                  [...upcomingSessions, ...pastSessions].map(session => (
+                  filteredSessions.map(session => (
                     <div key={session.id} className="px-5 py-4 flex flex-col sm:flex-row sm:items-center gap-4 hover:bg-[#F8F6F1]/50 transition-colors">
                       <div className="w-10 h-10 rounded-xl bg-[#F8F6F1] flex items-center justify-center shrink-0">
                         <Calendar className="w-5 h-5 text-[#C8962A]" />
