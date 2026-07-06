@@ -54,8 +54,8 @@ export interface Booking {
   amount: string;
   created_at: string;
   tutoring_mode: 'remote' | 'in_person';
-  student_address?: string;
-  meeting_link?: string;
+  student_address?: string | null;
+  meeting_link?: string | null;
 }
 
 const authHeaders = (token: string) => ({

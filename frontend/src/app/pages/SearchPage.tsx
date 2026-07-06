@@ -70,7 +70,7 @@ export function SearchPage() {
       setLoading(true);
       try {
         const token = localStorage.getItem('muallim_access_token');
-        const subjectParam = selectedCategory ? selectedCategory.replace('_', ' ') : undefined;
+        const subjectParam = selectedCategory ? selectedCategory.replace(/_/g, ' ') : undefined;
 
         let res;
         try {

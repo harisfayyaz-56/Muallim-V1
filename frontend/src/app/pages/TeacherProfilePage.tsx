@@ -613,7 +613,7 @@ export function TeacherProfilePage() {
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
-                          onClick={() => setTutoringMode('remote')}
+                          onClick={() => { setTutoringMode('remote'); setStudentAddress(''); }}
                           className={`py-2 px-3 rounded-xl border text-sm transition-colors ${
                             tutoringMode === 'remote'
                               ? 'bg-[#0D1B2A] text-white border-[#0D1B2A]'

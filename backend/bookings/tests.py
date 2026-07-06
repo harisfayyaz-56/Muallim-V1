@@ -51,7 +51,7 @@ class BookingWorkflowTests(TestCase):
             status='approved',
             session_duration='60',
             qualifications='Degree',
-            experience_level='5-10',
+            experience_level='expert',
             subjects='Math',
             languages='English'
         )

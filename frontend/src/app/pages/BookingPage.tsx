@@ -99,7 +99,7 @@ export function BookingPage() {
   const [subject, setSubject] = useState(urlParamsInit.get('subject') || '');
   const [learningNote, setLearningNote] = useState(urlParamsInit.get('notes') || '');
   const [tutoringMode, setTutoringMode] = useState<'remote' | 'in_person'>(
-    (urlParamsInit.get('tutoring_mode') as 'remote' | 'in_person') || 'remote'
+    urlParamsInit.get('tutoring_mode') === 'in_person' ? 'in_person' : 'remote'
   );
   const [studentAddress, setStudentAddress] = useState(urlParamsInit.get('student_address') || '');
   const [weeklySlots, setWeeklySlots] = useState<Record<string, string[]>>({});
@@ -602,7 +602,9 @@ export function BookingPage() {
                         className="w-full px-3 py-2 rounded-xl border border-[rgba(13,27,42,0.15)] text-sm text-[#0D1B2A] focus:outline-none focus:border-[#C8962A] transition-colors"
                         required
                       />
-                    </div>                     <div>
+                    </div>
+                    <div>
+                     <div>
                       <label className="block text-xs text-[#9CA3AF] mb-1.5" style={{ fontWeight: 600 }}>Learning Note *</label>
                       <textarea
                         value={learningNote}
@@ -617,7 +619,7 @@ export function BookingPage() {
                       <label className="block text-xs text-[#9CA3AF] mb-1.5" style={{ fontWeight: 600 }}>Tutoring Mode *</label>
                       <div className="grid grid-cols-2 gap-2">
                         <button
-                          type="button"
+                          onClick={() => { setTutoringMode('remote'); setStudentAddress(''); }}
                           onClick={() => setTutoringMode('remote')}
                           className={`py-2 px-3 rounded-xl border text-sm transition-colors ${
                             tutoringMode === 'remote'
