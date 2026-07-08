@@ -363,6 +363,8 @@ class BookingWorkflowTests(TestCase):
         payment.refresh_from_db()
         self.assertEqual(booking.status, 'cancelled')
         self.assertEqual(payment.payment_status, 'refunded_mock')
+        self.assertEqual(float(booking.cancellation_fee), 25.00)
+        self.assertEqual(float(booking.refund_amount), 75.00)
 
         # 3. Check slots via API -> 15:00 should be available
         response = self.client.get(f'/api/teacher/{self.teacher.id}/slots/?date={scheduled_date.astimezone(self.tz).date().isoformat()}&duration=60')
@@ -370,9 +372,30 @@ class BookingWorkflowTests(TestCase):
         available_slots = [slot['time'] for slot in response.data['slots']]
         self.assertIn('15:00', available_slots)
 
-        # 4. Try to cancel a completed booking -> 400 Bad Request
+        # 4. Teacher cancels a booking -> 200 OK, 0 penalty, full refund
+        booking_t = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Lesson',
+            scheduled_date=scheduled_date,
+            duration_minutes=60,
+            amount=100.00,
+            status='pending',
+            tutoring_mode='remote',
+            notes='Test note'
+        )
+        self.client.force_authenticate(user=self.teacher.user)
+        response = self.client.post(f'/api/bookings/{booking_t.id}/cancel/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        booking_t.refresh_from_db()
+        self.assertEqual(booking_t.status, 'cancelled')
+        self.assertEqual(float(booking_t.cancellation_fee), 0.00)
+        self.assertEqual(float(booking_t.refund_amount), 100.00)
+
+        # 5. Try to cancel a completed booking -> 400 Bad Request
         booking.status = 'completed'
         booking.save()
+        self.client.force_authenticate(user=self.student_user)
         response = self.client.post(f'/api/bookings/{booking.id}/cancel/')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
