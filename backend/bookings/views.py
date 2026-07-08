@@ -217,6 +217,14 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
         if booking.status not in ['pending', 'approved', 'confirmed']:
             return Response({'detail': f'Cannot cancel booking with status: {booking.status}'}, status=status.HTTP_400_BAD_REQUEST)
         
+        from decimal import Decimal
+        if user == booking.student:
+            booking.cancellation_fee = booking.amount * Decimal('0.25')
+            booking.refund_amount = booking.amount - booking.cancellation_fee
+        else:
+            booking.cancellation_fee = Decimal('0.00')
+            booking.refund_amount = booking.amount
+            
         booking.status = 'cancelled'
         booking.save()
         
