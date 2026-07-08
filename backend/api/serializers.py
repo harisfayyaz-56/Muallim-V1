@@ -25,7 +25,7 @@ class BookingSerializer(rf_serializers.ModelSerializer):
             'payment_status', 'payment_method', 'payment_transaction_id', 'tutoring_mode', 'student_address',
             'session_start_tutor', 'session_start_student', 'session_started_at',
             'session_end_tutor', 'session_end_student', 'session_ended_at',
-            'extra_amount', 'extra_payment_status'
+            'extra_amount', 'extra_payment_status', 'cancellation_fee', 'refund_amount'
         ]
         read_only_fields = [
             'id', 'student', 'status', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
@@ -33,7 +33,7 @@ class BookingSerializer(rf_serializers.ModelSerializer):
             'payment_status', 'payment_method', 'payment_transaction_id',
             'session_start_tutor', 'session_start_student', 'session_started_at',
             'session_end_tutor', 'session_end_student', 'session_ended_at',
-            'extra_amount', 'extra_payment_status'
+            'extra_amount', 'extra_payment_status', 'cancellation_fee', 'refund_amount'
         ]
 
     def get_teacher_id_read(self, obj):
