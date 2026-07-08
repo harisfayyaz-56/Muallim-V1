@@ -55,6 +55,8 @@ class Booking(models.Model):
     session_ended_at = models.DateTimeField(blank=True, null=True)
     extra_amount = models.DecimalField(max_digits=8, decimal_places=2, default=0.00)
     extra_payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='pending')
+    cancellation_fee = models.DecimalField(max_digits=8, decimal_places=2, default=0.00)
+    refund_amount = models.DecimalField(max_digits=8, decimal_places=2, default=0.00)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
