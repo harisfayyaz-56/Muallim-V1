@@ -14,13 +14,13 @@ from .models import (
 
 @admin.register(UserProfile)
 class UserProfileAdmin(admin.ModelAdmin):
-    list_display = ('user', 'user_type', 'phone', 'location', 'timezone', 'currency', 'is_suspended', 'created_at')
-    list_filter = ('user_type', 'timezone', 'is_suspended', 'created_at')
+    list_display = ('user', 'user_type', 'phone', 'location', 'timezone', 'currency', 'email_verified', 'is_suspended', 'created_at')
+    list_filter = ('user_type', 'timezone', 'email_verified', 'is_suspended', 'created_at')
     search_fields = ('user__username', 'user__email', 'phone')
     readonly_fields = ('created_at', 'updated_at', 'currency')
     fieldsets = (
         ('User', {'fields': ('user',)}),
-        ('Profile Info', {'fields': ('user_type', 'bio', 'phone', 'location', 'profile_picture', 'is_suspended')}),
+        ('Profile Info', {'fields': ('user_type', 'bio', 'phone', 'location', 'profile_picture', 'email_verified', 'is_suspended')}),
         ('Preferences', {'fields': ('timezone', 'currency')}),
         ('Timestamps', {'fields': ('created_at', 'updated_at'), 'classes': ('collapse',)}),
     )
