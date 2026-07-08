@@ -762,28 +762,22 @@ export function TeacherSettings() {
 
                     {(() => {
                       const daySlots = availability[selectedSettingsDay] || [];
-                      const filteredSlots = daySlots.filter(s => getSlotDuration(s) === sessionDuration);
 
-                      if (filteredSlots.length === 0) {
+                      if (daySlots.length === 0) {
                         return (
                           <div className="flex flex-col items-center justify-center py-10 border border-dashed border-[rgba(13,27,42,0.12)] rounded-2xl text-[#9CA3AF]">
-                            <p className="text-xs">No {sessionDuration}min slots defined for this day</p>
+                            <p className="text-xs">No slots defined for this day</p>
                           </div>
                         );
                       }
 
                       return (
                         <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-                          {filteredSlots.map((slot: any, idx: number) => {
+                          {daySlots.map((slot: any, idx: number) => {
                             const isString = typeof slot === 'string';
                             const start = isString ? slot : slot.start;
                             const end = isString ? getEndTime(slot, sessionDuration) : slot.end;
-                            const [sh, sm] = start.split(':').map(Number);
-                            const [eh, em] = end.split(':').map(Number);
-                            let diff = (eh * 60 + em) - (sh * 60 + sm);
-                            if (diff < 0) {
-                              diff += 24 * 60;
-                            }
+                            const diff = getSlotDuration(slot);
 
                              return (
                               <div
