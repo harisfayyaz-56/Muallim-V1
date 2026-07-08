@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.utils import timezone
 from django.utils.html import format_html
 from .models import (
     UserProfile, Teacher, Student, TeacherAvailability,
@@ -105,19 +106,58 @@ class TeacherAvailabilityAdmin(admin.ModelAdmin):
 # Booking Admin
 # =====================
 
+class BookingCategoryFilter(admin.SimpleListFilter):
+    title = 'Booking Type'
+    parameter_name = 'booking_category'
+
+    def lookups(self, request, model_admin):
+        return (
+            ('upcoming', 'Upcoming Slots'),
+            ('past', 'Past Slots'),
+            ('rejected', 'Rejected Slots'),
+            ('cancelled', 'Cancelled Slots'),
+        )
+
+    def queryset(self, request, queryset):
+        now = timezone.now()
+        if self.value() == 'upcoming':
+            return queryset.filter(scheduled_date__gte=now).exclude(status__in=['cancelled', 'rejected'])
+        if self.value() == 'past':
+            return queryset.filter(scheduled_date__lt=now)
+        if self.value() == 'rejected':
+            return queryset.filter(status='rejected')
+        if self.value() == 'cancelled':
+            return queryset.filter(status='cancelled')
+        return queryset
+
+
 @admin.register(Booking)
 class BookingAdmin(admin.ModelAdmin):
-    list_display = ('id', 'get_student', 'get_teacher', 'subject', 'status_badge', 'scheduled_date', 'amount')
-    list_filter = ('status', 'scheduled_date', 'created_at')
-    search_fields = ('student__username', 'teacher__user__username', 'subject')
-    readonly_fields = ('created_at', 'updated_at', 'completed_at')
+    list_display = ('id', 'get_student', 'get_teacher', 'subject', 'status_badge', 'get_payment_status', 'scheduled_date', 'amount')
+    list_filter = (BookingCategoryFilter, 'status', 'payment__payment_status', 'scheduled_date', 'created_at')
+    search_fields = (
+        'student__username', 'student__email', 'student__profile__phone',
+        'teacher__user__username', 'teacher__user__email', 'teacher__user__profile__phone',
+        'subject'
+    )
+    readonly_fields = ('created_at', 'updated_at', 'completed_at', 'student_contact', 'teacher_contact')
     fieldsets = (
         ('Participants', {'fields': ('student', 'teacher')}),
+        ('Contact Info', {'fields': ('student_contact', 'teacher_contact')}),
         ('Lesson Details', {'fields': ('subject', 'description', 'scheduled_date', 'duration_minutes')}),
         ('Meeting', {'fields': ('meeting_link',)}),
         ('Booking Info', {'fields': ('status', 'amount', 'notes')}),
         ('Timestamps', {'fields': ('created_at', 'updated_at', 'completed_at'), 'classes': ('collapse',)}),
     )
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related(
+            'student',
+            'student__profile',
+            'teacher__user',
+            'teacher__user__profile',
+            'payment'
+        )
 
     def get_student(self, obj):
         return obj.student.get_full_name() or obj.student.username
@@ -140,6 +180,43 @@ class BookingAdmin(admin.ModelAdmin):
             colors.get(obj.status, 'gray'), obj.get_status_display()
         )
     status_badge.short_description = 'Status'
+
+    def get_payment_status(self, obj):
+        payment = getattr(obj, 'payment', None)
+        if not payment:
+            return format_html('<span style="color: gray;">No Payment</span>')
+        colors = {
+            'pending': 'orange',
+            'completed': 'green',
+            'failed': 'red',
+            'refunded': 'blue',
+        }
+        status = payment.payment_status
+        return format_html(
+            '<span style="padding: 3px 10px; background-color: {}; color: white; border-radius: 3px;">{}</span>',
+            colors.get(status, 'gray'), payment.get_payment_status_display()
+        )
+    get_payment_status.short_description = 'Payment Status'
+
+    def student_contact(self, obj):
+        student_user = obj.student
+        profile = getattr(student_user, 'profile', None)
+        phone = profile.phone if profile else 'N/A'
+        return format_html(
+            '<strong>Email:</strong> {}<br/><strong>Phone:</strong> {}',
+            student_user.email or 'N/A', phone or 'N/A'
+        )
+    student_contact.short_description = 'Student Contact Info'
+
+    def teacher_contact(self, obj):
+        teacher_user = obj.teacher.user
+        profile = getattr(teacher_user, 'profile', None)
+        phone = profile.phone if profile else 'N/A'
+        return format_html(
+            '<strong>Email:</strong> {}<br/><strong>Phone:</strong> {}',
+            teacher_user.email or 'N/A', phone or 'N/A'
+        )
+    teacher_contact.short_description = 'Teacher Contact Info'
 
 
 # =====================
