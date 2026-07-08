@@ -4,7 +4,7 @@ import { Calendar, DollarSign, Users, Clock, Star, Settings, ExternalLink, Check
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { getProfile, getTeacherProfile } from '../../api/profile';
-import { getMyAvailability, getMyBookings, approveBooking, rejectBooking, startSession, endSession } from '../../api/availability';
+import { getMyAvailability, getMyBookings, approveBooking, rejectBooking, startSession, endSession, cancelBooking } from '../../api/availability';
 import defaultAvatar from '@/assets/def_avatar.avif';
 import { DAYS_SHORT, TIME_SLOTS, EMPTY_GRID, countWeeklySlots } from '../utils/availability';
 import { getTimezoneAbbr, formatSlotTime, DEFAULT_TIMEZONE } from '../../utils/preferences';
@@ -122,6 +122,21 @@ export function TeacherDashboard() {
       await fetchBookings(token, teacherTimezone);
     } catch (err: any) {
       alert(err.message || 'Failed to reject booking.');
+    }
+  };
+
+  const handleCancelBooking = async (bookingId: number) => {
+    if (!window.confirm('Are you sure you want to cancel this booking? The slot will be returned to availability.')) {
+      return;
+    }
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await cancelBooking(token, bookingId);
+      await fetchBookings(token, teacherTimezone);
+      alert('Booking cancelled successfully.');
+    } catch (err: any) {
+      alert(err.message || 'Failed to cancel booking.');
     }
   };
 
@@ -407,6 +422,14 @@ export function TeacherDashboard() {
                                   </div>
                                 )
                               ) : null}
+                              {['approved', 'confirmed'].includes(s.realStatus) && (
+                                <button
+                                  onClick={() => handleCancelBooking(Number(s.id))}
+                                  className="w-full text-center py-1 mt-1 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded text-[10px] font-semibold transition-colors"
+                                >
+                                  Cancel Booking
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>
@@ -573,6 +596,14 @@ export function TeacherDashboard() {
                               Reject
                             </button>
                           </div>
+                        )}
+                        {['approved', 'confirmed'].includes(session.realStatus) && (
+                          <button
+                            onClick={() => handleCancelBooking(Number(session.id))}
+                            className="px-3 py-1 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                          >
+                            Cancel Booking
+                          </button>
                         )}
                       </div>
                     </div>

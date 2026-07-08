@@ -208,3 +208,16 @@ export const payExtraFee = async (token: string, bookingId: number): Promise<any
   }
   return response.json();
 };
+
+export const cancelBooking = async (token: string, bookingId: number): Promise<any> => {
+  const response = await fetch(`${API_BASE}/bookings/${bookingId}/cancel/`, {
+    method: 'POST',
+    headers: authHeaders(token),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to cancel booking');
+  }
+  return response.json();
+};
+

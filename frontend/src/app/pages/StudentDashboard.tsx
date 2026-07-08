@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router';
-import { Calendar, MessageSquare, BookOpen, Clock, Star, ExternalLink, ArrowRight, TrendingUp, CreditCard, Shield, X } from 'lucide-react';
+import { Calendar, MessageSquare, BookOpen, Clock, Star, ExternalLink, ArrowRight, TrendingUp, CreditCard, Shield, X, XCircle } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { getProfile } from '../../api/profile';
-import { getMyBookings, startSession, endSession, payExtraFee } from '../../api/availability';
+import { getMyBookings, startSession, endSession, payExtraFee, cancelBooking } from '../../api/availability';
 import { getThreads } from '../../api/chat';
 import defaultAvatar from '@/assets/def_avatar.avif';
 import { formatSlotTime, DEFAULT_TIMEZONE } from '../../utils/preferences';
@@ -171,6 +171,21 @@ export function StudentDashboard() {
       setTriggerReload(prev => prev + 1);
     } catch (err: any) {
       alert(err.message || 'Failed to end session.');
+    }
+  };
+
+  const handleCancelBooking = async (bookingId: number) => {
+    if (!window.confirm('Are you sure you want to cancel this booking? The slot will be returned to availability.')) {
+      return;
+    }
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await cancelBooking(token, bookingId);
+      setTriggerReload(prev => prev + 1);
+      alert('Booking cancelled successfully.');
+    } catch (err: any) {
+      alert(err.message || 'Failed to cancel booking.');
     }
   };
 
@@ -402,6 +417,17 @@ export function StudentDashboard() {
                                     </div>
                                   )
                                 ) : null}
+                              </div>
+                            )}
+
+                            {['pending', 'approved', 'confirmed'].includes(session.realStatus) && (
+                              <div className="mt-3 flex items-center gap-2">
+                                <button
+                                  onClick={() => handleCancelBooking(Number(session.id))}
+                                  className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg text-xs font-semibold shadow-sm transition-colors flex items-center gap-1 border border-red-200"
+                                >
+                                  <XCircle className="w-3.5 h-3.5" /> Cancel Booking
+                                </button>
                               </div>
                             )}
 

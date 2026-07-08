@@ -205,6 +205,30 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
         return Response(BookingSerializer(booking, context={'request': request}).data)
 
     @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def cancel(self, request, pk=None):
+        booking = self.get_object()
+        user = request.user
+        
+        # Verify the current user is either the student or the teacher of this booking
+        if booking.student != user and booking.teacher.user != user:
+            return Response({'detail': 'Only the student or assigned teacher can cancel this booking.'}, status=status.HTTP_403_FORBIDDEN)
+        
+        # Verify status is one of upcoming/cancellable statuses
+        if booking.status not in ['pending', 'approved', 'confirmed']:
+            return Response({'detail': f'Cannot cancel booking with status: {booking.status}'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        booking.status = 'cancelled'
+        booking.save()
+        
+        if hasattr(booking, 'payment'):
+            payment = booking.payment
+            payment.payment_status = 'refunded_mock'
+            payment.save()
+            
+        return Response(BookingSerializer(booking, context={'request': request}).data)
+
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
     def start_session(self, request, pk=None):
         booking = self.get_object()
         user = request.user
