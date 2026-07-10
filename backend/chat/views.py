@@ -5,21 +5,21 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 
-from api.models import Thread, Message
-from api.serializers import ThreadSerializer, MessageSerializer
+from .models import Thread, Message
+from .serializers import ThreadSerializer, MessageSerializer
 
 class ChatViewSet(viewsets.ViewSet):
     permission_classes = [IsAuthenticated]
 
     def list(self, request):
-        from api.models import Thread
+        from .models import Thread
         # Get all threads where current user is student OR teacher
         threads = Thread.objects.filter(Q(student=request.user) | Q(teacher=request.user)).order_by('-updated_at')
         serializer = ThreadSerializer(threads, many=True, context={'request': request})
         return Response(serializer.data)
 
     def retrieve(self, request, pk=None):
-        from api.models import Thread, Message
+        from .models import Thread, Message
         from django.shortcuts import get_object_or_404
         # Get thread where current user is student OR teacher
         thread = get_object_or_404(Thread, Q(id=pk) & (Q(student=request.user) | Q(teacher=request.user)))
@@ -33,8 +33,8 @@ class ChatViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=['post'], url_path='start')
     def start_thread(self, request):
-        from api.models import Teacher
-        from api.models import Thread
+        from users.models import Teacher
+        from .models import Thread
         from django.shortcuts import get_object_or_404
         
         teacher_id = request.data.get('teacher_id')
@@ -59,7 +59,7 @@ class ChatViewSet(viewsets.ViewSet):
     def send_message(self, request, pk=None):
         import re
         from django.core.mail import send_mail
-        from api.models import Thread, Message
+        from .models import Thread, Message
         from django.shortcuts import get_object_or_404
         
         thread = get_object_or_404(Thread, Q(id=pk) & (Q(student=request.user) | Q(teacher=request.user)))
@@ -172,7 +172,7 @@ class ChatViewSet(viewsets.ViewSet):
 
     @action(detail=True, methods=['post'], url_path='mark_read')
     def mark_read(self, request, pk=None):
-        from api.models import Thread, Message
+        from .models import Thread, Message
         from django.shortcuts import get_object_or_404
         thread = get_object_or_404(Thread, Q(id=pk) & (Q(student=request.user) | Q(teacher=request.user)))
         Message.objects.filter(thread=thread, recipient=request.user, is_read=False).update(is_read=True)
