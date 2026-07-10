@@ -9,9 +9,10 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 
-from api.models import Booking, Payment, Dispute, Teacher
-from api.serializers import BookingSerializer
-from api.permissions import IsEmailVerified, IsNotSuspended
+from .models import Booking, Payment, Dispute
+from users.models import Teacher
+from .serializers import BookingSerializer
+from users.permissions import IsEmailVerified, IsNotSuspended
 
 class BookingViewSet(rf_viewsets.ModelViewSet):
     """ViewSet for bookings. Creation blocked for unverified or suspended users."""
@@ -51,7 +52,7 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
         import uuid
         from decimal import Decimal
         from django.utils import timezone
-        from api.models import Payment
+        from .models import Payment
         
         # Generate a real Google Meet link via the Google Calendar API (Option A - OAuth 2.0 Free Mode).
         # Authenticates on behalf of the central calendar owner using the OAuth 2.0 Refresh Token.
@@ -82,7 +83,7 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
                 end_dt = start_dt + _timedelta(minutes=duration_minutes)
 
                 # Query the Teacher object using teacher_id from booking_data
-                from api.models import Teacher
+                from users.models import Teacher
                 teacher_id = booking_data.get('teacher_id')
                 teacher = Teacher.objects.filter(pk=teacher_id).first()
 

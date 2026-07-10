@@ -4,7 +4,8 @@ from django.test import TestCase
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 from rest_framework import status
-from api.models import Teacher, UserProfile, Booking, Payment
+from users.models import Teacher, UserProfile
+from bookings.models import Booking, Payment
 from users.models import TeacherAvailability
 
 User = get_user_model()
