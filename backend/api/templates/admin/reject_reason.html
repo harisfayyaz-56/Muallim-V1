@@ -1,0 +1,39 @@
+{% extends "admin/base_site.html" %}
+{% load i18n l10n admin_urls %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+<a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+&rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+&rsaquo; <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+&rsaquo; Reject Teachers
+</div>
+{% endblock %}
+
+{% block content %}
+<form action="" method="post">
+    {% csrf_token %}
+    <p>Please specify a rejection reason for the following teacher(s):</p>
+    <ul>
+        {% for teacher in queryset %}
+            <li>{{ teacher }}</li>
+        {% endfor %}
+    </ul>
+    
+    <div style="margin-bottom: 20px;">
+        <label for="id_rejection_reason" style="font-weight: bold; display: block; margin-bottom: 5px;">Rejection Reason:</label>
+        <textarea name="rejection_reason" id="id_rejection_reason" cols="40" rows="10" class="vLargeTextField" required style="width: 100%; max-width: 600px; padding: 8px; border: 1px solid #ccc; border-radius: 4px;"></textarea>
+    </div>
+    
+    {% for obj in queryset %}
+        <input type="hidden" name="_selected_action" value="{{ obj.pk }}" />
+    {% endfor %}
+    
+    <input type="hidden" name="action" value="reject_teachers" />
+    <input type="hidden" name="post" value="yes" />
+    
+    <div class="submit-row" style="margin-top: 20px; float: left; text-align: left;">
+        <input type="submit" name="apply" value="Confirm Rejection" class="default" style="background: #ba2121; color: white; padding: 10px 15px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer;" />
+        <a href="#" onclick="window.history.back(); return false;" class="button cancel-link" style="margin-left: 10px; display: inline-block; padding: 10px 15px; background: #ddd; color: #333; text-decoration: none; border-radius: 4px;">Cancel</a>
+    </div>
+</form>
+{% endblock %}

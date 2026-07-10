@@ -1,11 +1,13 @@
 from django.contrib import admin
 from django.utils import timezone
 from django.utils.html import format_html
-from .models import (
-    UserProfile, Teacher, Student, TeacherAvailability,
-    Booking, Review, Thread, Message, Payment,
-    Dispute
-)
+from django.shortcuts import render
+from django.core.mail import send_mail
+import os
+from users.models import UserProfile, Teacher, Student, TeacherAvailability
+from reviews.models import Review
+from bookings.models import Booking, Payment, Dispute
+from chat.models import Thread, Message
 
 
 # =====================
@@ -39,16 +41,17 @@ class UserProfileAdmin(admin.ModelAdmin):
 
 @admin.register(Teacher)
 class TeacherAdmin(admin.ModelAdmin):
-    list_display = ('get_name', 'hourly_rate', 'experience_level', 'rating_display', 'is_verified', 'lessons_completed')
-    list_filter = ('experience_level', 'is_verified', 'created_at')
+    list_display = ('get_name', 'hourly_rate', 'experience_level', 'rating_display', 'status', 'is_verified', 'lessons_completed')
+    list_filter = ('status', 'experience_level', 'is_verified', 'created_at')
     search_fields = ('user__username', 'user__email', 'subjects')
     readonly_fields = ('created_at', 'updated_at', 'rating', 'total_reviews', 'students_count', 'lessons_completed')
+    actions = ['approve_teachers', 'reject_teachers']
     fieldsets = (
         ('User', {'fields': ('user',)}),
         ('Basic Info', {'fields': ('bio', 'qualifications', 'subjects', 'languages')}),
         ('Pricing', {'fields': ('hourly_rate',)}),
         ('Experience', {'fields': ('experience_level',)}),
-        ('Verification', {'fields': ('is_verified', 'verification_date')}),
+        ('Verification & Status', {'fields': ('status', 'rejection_reason', 'is_verified', 'verification_date')}),
         ('Statistics', {'fields': ('rating', 'total_reviews', 'students_count', 'lessons_completed'), 'classes': ('collapse',)}),
         ('Timestamps', {'fields': ('created_at', 'updated_at'), 'classes': ('collapse',)}),
     )
@@ -64,6 +67,174 @@ class TeacherAdmin(admin.ModelAdmin):
             color, obj.rating, 5
         )
     rating_display.short_description = 'Rating'
+
+    def save_model(self, request, obj, form, change):
+        if change:
+            # We are editing an existing teacher
+            old_obj = Teacher.objects.get(pk=obj.pk)
+            # If status changed
+            if old_obj.status != obj.status:
+                frontend_domain = os.environ.get('FRONTEND_DOMAIN', 'http://localhost:3000')
+                
+                if obj.status == 'approved':
+                    obj.verification_date = timezone.now()
+                    obj.is_verified = True
+                    try:
+                        teacher_name = obj.user.get_full_name() or obj.user.username
+                        html_message = f"""
+                        <html>
+                            <body>
+                                <h2>Congratulations! Your Teacher Profile is Approved</h2>
+                                <p>Dear {teacher_name},</p>
+                                <p>We're excited to let you know that your teacher profile has been approved and verified by our admin team.</p>
+                                <p>You can now:</p>
+                                <ul>
+                                    <li>Appear in the teacher directory</li>
+                                    <li>Accept student booking requests</li>
+                                    <li>Start teaching on our platform</li>
+                                </ul>
+                                <p><a href="{frontend_domain}" style="padding: 10px 20px; background-color: #C8962A; color: white; text-decoration: none; border-radius: 5px;">Go to Dashboard</a></p>
+                                <p>Best regards,<br>Muallim Team</p>
+                            </body>
+                        </html>
+                        """
+                        send_mail(
+                            subject='Your Teacher Profile Has Been Approved',
+                            message=f'Your teacher profile has been approved. Log in to your dashboard to get started.',
+                            from_email=None,
+                            recipient_list=[obj.user.email],
+                            html_message=html_message,
+                            fail_silently=True,
+                        )
+                    except Exception as e:
+                        print(f"Error sending approval email: {str(e)}")
+                elif obj.status == 'rejected':
+                    obj.is_verified = False
+                    reason = obj.rejection_reason or ""
+                    try:
+                        teacher_name = obj.user.get_full_name() or obj.user.username
+                        html_message = f"""
+                        <html>
+                            <body>
+                                <h2>Teacher Profile Review</h2>
+                                <p>Dear {teacher_name},</p>
+                                <p>Thank you for submitting your teacher profile for verification. After review by our admin team, we are unable to approve your profile at this time.</p>
+                                <p><strong>Reason:</strong> {reason}</p>
+                                <p>You can update your profile and resubmit for review. Please feel free to contact support if you have any questions.</p>
+                                <p><a href="{frontend_domain}/teacher-settings" style="padding: 10px 20px; background-color: #C8962A; color: white; text-decoration: none; border-radius: 5px;">Update Profile</a></p>
+                                <p>Best regards,<br>Muallim Team</p>
+                            </body>
+                        </html>
+                        """
+                        send_mail(
+                            subject='Your Teacher Profile Review Status',
+                            message=f'Your teacher profile review status. Reason: {reason}',
+                            from_email=None,
+                            recipient_list=[obj.user.email],
+                            html_message=html_message,
+                            fail_silently=True,
+                        )
+                    except Exception as e:
+                        print(f"Error sending rejection email: {str(e)}")
+                        
+        super().save_model(request, obj, form, change)
+
+    def approve_teachers(self, request, queryset):
+        frontend_domain = os.environ.get('FRONTEND_DOMAIN', 'http://localhost:3000')
+        count = 0
+        for teacher in queryset:
+            teacher.status = 'approved'
+            teacher.verification_date = timezone.now()
+            teacher.save()
+            
+            # Send email
+            try:
+                teacher_name = teacher.user.get_full_name() or teacher.user.username
+                html_message = f"""
+                <html>
+                    <body>
+                        <h2>Congratulations! Your Teacher Profile is Approved</h2>
+                        <p>Dear {teacher_name},</p>
+                        <p>We're excited to let you know that your teacher profile has been approved and verified by our admin team.</p>
+                        <p>You can now:</p>
+                        <ul>
+                            <li>Appear in the teacher directory</li>
+                            <li>Accept student booking requests</li>
+                            <li>Start teaching on our platform</li>
+                        </ul>
+                        <p><a href="{frontend_domain}" style="padding: 10px 20px; background-color: #C8962A; color: white; text-decoration: none; border-radius: 5px;">Go to Dashboard</a></p>
+                        <p>Best regards,<br>Muallim Team</p>
+                    </body>
+                </html>
+                """
+                send_mail(
+                    subject='Your Teacher Profile Has Been Approved',
+                    message=f'Your teacher profile has been approved. Log in to your dashboard to get started.',
+                    from_email=None,
+                    recipient_list=[teacher.user.email],
+                    html_message=html_message,
+                    fail_silently=True,
+                )
+            except Exception as e:
+                print(f"Error sending approval email: {str(e)}")
+            count += 1
+            
+        self.message_user(request, f"Successfully approved {count} teacher(s) and sent confirmation emails.")
+    approve_teachers.short_description = "Approve selected teachers (with email notification)"
+
+    def reject_teachers(self, request, queryset):
+        # Check if the user confirmed the rejection
+        if 'post' in request.POST:
+            reason = request.POST.get('rejection_reason', '')
+            if not reason:
+                self.message_user(request, "Rejection reason is required.", level='ERROR')
+                return None
+            
+            frontend_domain = os.environ.get('FRONTEND_DOMAIN', 'http://localhost:3000')
+            count = 0
+            for teacher in queryset:
+                teacher.status = 'rejected'
+                teacher.rejection_reason = reason
+                teacher.save()
+                
+                # Send email
+                try:
+                    teacher_name = teacher.user.get_full_name() or teacher.user.username
+                    html_message = f"""
+                    <html>
+                        <body>
+                            <h2>Teacher Profile Review</h2>
+                            <p>Dear {teacher_name},</p>
+                            <p>Thank you for submitting your teacher profile for verification. After review by our admin team, we are unable to approve your profile at this time.</p>
+                            <p><strong>Reason:</strong> {reason}</p>
+                            <p>You can update your profile and resubmit for review. Please feel free to contact support if you have any questions.</p>
+                            <p><a href="{frontend_domain}/teacher-settings" style="padding: 10px 20px; background-color: #C8962A; color: white; text-decoration: none; border-radius: 5px;">Update Profile</a></p>
+                            <p>Best regards,<br>Muallim Team</p>
+                        </body>
+                    </html>
+                    """
+                    send_mail(
+                        subject='Your Teacher Profile Review Status',
+                        message=f'Your teacher profile review status. Reason: {reason}',
+                        from_email=None,
+                        recipient_list=[teacher.user.email],
+                        html_message=html_message,
+                        fail_silently=True,
+                    )
+                except Exception as e:
+                    print(f"Error sending rejection email: {str(e)}")
+                count += 1
+                
+            self.message_user(request, f"Successfully rejected {count} teacher(s) and sent notification emails.")
+            return None
+            
+        # If not POST, render the intermediate page
+        return render(request, 'admin/reject_reason.html', context={
+            'queryset': queryset,
+            'opts': self.model._meta,
+            'action_checkbox_name': admin.helpers.ACTION_CHECKBOX_NAME,
+        })
+    reject_teachers.short_description = "Reject selected teachers (with email notification)"
 
 
 # =====================
