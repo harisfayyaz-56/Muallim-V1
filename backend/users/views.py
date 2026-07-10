@@ -9,13 +9,13 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.pagination import PageNumberPagination
 
-from api.models import UserProfile, Teacher, TeacherAvailability
-from api.serializers import (
+from .models import UserProfile, Teacher, TeacherAvailability
+from .serializers import (
     UserProfileSerializer, TimezoneUpdateSerializer, 
     AvatarUploadSerializer, TeacherSerializer, 
     TeacherAvailabilityUpdateSerializer
 )
-from api.permissions import IsEmailVerified, IsNotSuspended
+from .permissions import IsEmailVerified, IsNotSuspended
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters as drf_filters
 from .filters import TeacherFilter, TeacherOrderingFilter
@@ -269,7 +269,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
         return [IsAuthenticated()]
 
     def get_queryset(self):
-        from api.models import Teacher
+        from .models import Teacher
         if self.action in ['list', 'retrieve']:
             if self.request.user.is_authenticated and (self.request.user.is_staff or self.request.user.is_superuser):
                 qs = Teacher.objects.all()
@@ -282,7 +282,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
         return Teacher.objects.filter(user=self.request.user)
 
     def get_object(self):
-        from api.models import Teacher
+        from .models import Teacher
         from django.shortcuts import get_object_or_404
         if self.action in ['retrieve', 'approve', 'reject', 'availability', 'slots']:
             lookup_url_kwarg = self.lookup_url_kwarg or self.lookup_field
@@ -299,7 +299,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
     def categories(self, request):
         """Get list of active subject categories dynamically from approved teachers"""
         from collections import Counter
-        from api.models import Teacher
+        from .models import Teacher
 
         # Get all approved teachers
         teachers = Teacher.objects.filter(status='approved')
@@ -365,7 +365,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get', 'patch', 'post'], permission_classes=[IsAuthenticated])
     def me(self, request):
         """Get, create, or update current user's teacher profile"""
-        from api.models import Teacher
+        from .models import Teacher
         from .models import UserProfile
         from django.core.mail import send_mail
         from django.contrib.auth.models import User
@@ -444,7 +444,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
         if not (request.user.is_staff or request.user.is_superuser):
             return Response({'detail': 'Permission denied.'}, status=status.HTTP_403_FORBIDDEN)
         
-        from api.models import Teacher
+        from .models import Teacher
         teachers = Teacher.objects.all().order_by('-created_at')
         
         data = []
@@ -473,7 +473,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
         if not (request.user.is_staff or request.user.is_superuser):
             return Response({'detail': 'Permission denied.'}, status=status.HTTP_403_FORBIDDEN)
         
-        from api.models import Teacher
+        from .models import Teacher
         from django.shortcuts import get_object_or_404
         from django.core.mail import send_mail
         
@@ -522,7 +522,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
         if not (request.user.is_staff or request.user.is_superuser):
             return Response({'detail': 'Permission denied.'}, status=status.HTTP_403_FORBIDDEN)
         
-        from api.models import Teacher
+        from .models import Teacher
         from django.shortcuts import get_object_or_404
         from django.core.mail import send_mail
         
@@ -564,8 +564,8 @@ class TeacherViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get', 'patch'], permission_classes=[IsAuthenticated], url_path='me/availability')
     def me_availability(self, request):
         """Get or update current teacher's weekly availability."""
-        from api.models import Teacher
-        from api.availability_utils import (
+        from .models import Teacher
+        from bookings.utils import (
             availabilities_to_grid, grid_to_availability_rows, get_teacher_timezone,
         )
 
@@ -600,7 +600,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'])
     def availability(self, request, pk=None):
         """Public weekly availability for a teacher."""
-        from api.availability_utils import (
+        from bookings.utils import (
             availabilities_to_slots_by_day, convert_weekly_slots_to_timezone, get_teacher_timezone,
         )
 
@@ -621,7 +621,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
     def slots(self, request, pk=None):
         """Get bookable slots for a specific date, excluding booked times."""
         from datetime import datetime
-        from api.availability_utils import generate_slots_for_date, get_teacher_timezone
+        from bookings.utils import generate_slots_for_date, get_teacher_timezone
 
         teacher = self.get_object()
         date_str = request.query_params.get('date')

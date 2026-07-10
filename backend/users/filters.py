@@ -1,7 +1,7 @@
 from django_filters import rest_framework as django_filters
 from django.db.models import Q
 from rest_framework import filters as drf_filters
-from api.models import Teacher
+from .models import Teacher
 
 class TeacherFilter(django_filters.FilterSet):
     min_rate = django_filters.NumberFilter(field_name='hourly_rate', lookup_expr='gte')
