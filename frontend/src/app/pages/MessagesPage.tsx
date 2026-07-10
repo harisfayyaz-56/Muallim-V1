@@ -95,7 +95,7 @@ export function MessagesPage() {
       if (isUnmounted) return;
 
       const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${wsProtocol}//${window.location.hostname}:8000/ws/chat/${selectedConvId}/?token=${token}`;
+      const wsUrl = `${wsProtocol}//${window.location.host}/ws/chat/${selectedConvId}/?token=${token}`;
 
       ws = new WebSocket(wsUrl);
       socketRef.current = ws;
