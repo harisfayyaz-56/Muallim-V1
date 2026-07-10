@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import path from 'path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import fs from 'fs'
 
 
 function figmaAssetResolver() {
@@ -15,6 +16,9 @@ function figmaAssetResolver() {
     },
   }
 }
+
+const isDocker = fs.existsSync('/.dockerenv')
+const proxyTarget = isDocker ? 'http://backend:8000' : 'http://localhost:8000'
 
 export default defineConfig({
   plugins: [
@@ -33,8 +37,12 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5173,
+    allowedHosts: true,
     proxy: {
-    '/api': 'http://localhost:8000',
+      '/api': {
+        target: proxyTarget,
+        changeOrigin: true,
+      },
     },
   },
 

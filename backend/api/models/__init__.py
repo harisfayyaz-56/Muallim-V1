@@ -1,17 +1,7 @@
-"""
-Database models for the tutoring platform.
-
-Organized into logical modules:
-- users: User, Teacher, Student profiles
-- bookings: Lessons, availability, reviews
-- payments: Transactions, wallets
-- support: Messaging, disputes, admin requests
-"""
-
-from .users import UserProfile, Teacher, Student
-from .bookings import TeacherAvailability, Booking, Review
-from .payments import Payment, Wallet, WalletTransaction
-from .support import Thread, Message, Dispute, AdminRequest
+from users.models import UserProfile, Teacher, Student, TeacherAvailability
+from bookings.models import Booking, Dispute, Payment
+from reviews.models import Review
+from chat.models import Thread, Message
 
 __all__ = [
     'UserProfile',
@@ -21,10 +11,7 @@ __all__ = [
     'Booking',
     'Review',
     'Payment',
-    'Wallet',
-    'WalletTransaction',
     'Thread',
     'Message',
     'Dispute',
-    'AdminRequest',
 ]

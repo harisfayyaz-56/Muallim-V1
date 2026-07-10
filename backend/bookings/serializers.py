@@ -1,0 +1,121 @@
+from rest_framework import serializers
+from bookings.models import Booking
+from users.models import Teacher
+from .utils import validate_booking_slot
+
+
+class BookingSerializer(serializers.ModelSerializer):
+    student = serializers.HiddenField(default=serializers.CurrentUserDefault())
+    teacher_id = serializers.IntegerField(write_only=True, required=True)
+    teacher_id_read = serializers.SerializerMethodField()
+    teacher_name = serializers.SerializerMethodField()
+    teacher_avatar = serializers.SerializerMethodField()
+    student_name = serializers.SerializerMethodField()
+    student_avatar = serializers.SerializerMethodField()
+    payment_status = serializers.SerializerMethodField()
+    payment_method = serializers.SerializerMethodField()
+    payment_transaction_id = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Booking
+        fields = [
+            'id', 'student', 'teacher_id', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
+            'student_name', 'student_avatar', 'subject', 'description', 'scheduled_date',
+            'duration_minutes', 'status', 'amount', 'meeting_link', 'notes', 'created_at', 'updated_at',
+            'payment_status', 'payment_method', 'payment_transaction_id', 'tutoring_mode', 'student_address',
+            'session_start_tutor', 'session_start_student', 'session_started_at',
+            'session_end_tutor', 'session_end_student', 'session_ended_at',
+            'extra_amount', 'extra_payment_status', 'cancellation_fee', 'refund_amount'
+        ]
+        read_only_fields = [
+            'id', 'student', 'status', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
+            'student_name', 'student_avatar', 'meeting_link', 'created_at', 'updated_at',
+            'payment_status', 'payment_method', 'payment_transaction_id',
+            'session_start_tutor', 'session_start_student', 'session_started_at',
+            'session_end_tutor', 'session_end_student', 'session_ended_at',
+            'extra_amount', 'extra_payment_status', 'cancellation_fee', 'refund_amount'
+        ]
+
+    def get_teacher_id_read(self, obj):
+        return obj.teacher_id
+
+    def get_teacher_name(self, obj):
+        return obj.teacher.user.get_full_name() or obj.teacher.user.username
+
+    def get_teacher_avatar(self, obj):
+        profile = getattr(obj.teacher.user, 'profile', None)
+        request = self.context.get('request')
+        if profile and profile.profile_picture:
+            return request.build_absolute_uri(profile.profile_picture.url) if request else profile.profile_picture.url
+        return None
+
+    def get_student_name(self, obj):
+        return obj.student.get_full_name() or obj.student.username
+
+    def get_student_avatar(self, obj):
+        profile = getattr(obj.student, 'profile', None)
+        request = self.context.get('request')
+        if profile and profile.profile_picture:
+            return request.build_absolute_uri(profile.profile_picture.url) if request else profile.profile_picture.url
+        return None
+
+    def get_payment_status(self, obj):
+        return obj.payment.payment_status if hasattr(obj, 'payment') else 'pending'
+
+    def get_payment_method(self, obj):
+        return obj.payment.payment_method if hasattr(obj, 'payment') else None
+
+    def get_payment_transaction_id(self, obj):
+        return obj.payment.transaction_id if hasattr(obj, 'payment') else None
+
+    def validate_teacher_id(self, value):
+        try:
+            teacher = Teacher.objects.get(pk=value)
+            if teacher.status != 'approved':
+                raise serializers.ValidationError('Teacher is not available for bookings')
+            
+            # Prevent booking oneself
+            request = self.context.get('request')
+            if request and request.user == teacher.user:
+                raise serializers.ValidationError('You cannot book a session with yourself')
+        except Teacher.DoesNotExist:
+            raise serializers.ValidationError('Teacher not found')
+        return value
+
+    def validate(self, attrs):
+        teacher_id = self.initial_data.get('teacher_id')
+        scheduled_date = attrs.get('scheduled_date')
+        duration_minutes = attrs.get('duration_minutes', 60)
+
+        # Enforce learning note requirement
+        notes = attrs.get('notes')
+        description = attrs.get('description')
+        if not notes or not notes.strip():
+            if description and description.strip():
+                attrs['notes'] = description
+            else:
+                raise serializers.ValidationError({'notes': 'A learning note explaining what you want to learn is required.'})
+        elif not description or not description.strip():
+            attrs['description'] = notes
+
+        # Tutoring mode validation
+        tutoring_mode = attrs.get('tutoring_mode', 'remote')
+        student_address = attrs.get('student_address')
+        if tutoring_mode == 'in_person' and (not student_address or not student_address.strip()):
+            raise serializers.ValidationError({'student_address': 'Student address is required for In-Person lessons.'})
+        elif tutoring_mode == 'remote':
+            attrs['student_address'] = None
+
+        if teacher_id and scheduled_date:
+            try:
+                teacher = Teacher.objects.get(pk=teacher_id)
+                validate_booking_slot(teacher, scheduled_date, duration_minutes)
+            except ValueError as e:
+                raise serializers.ValidationError({'scheduled_date': str(e)})
+        return attrs
+
+    def create(self, validated_data):
+        teacher_id = validated_data.pop('teacher_id')
+        teacher = Teacher.objects.get(pk=teacher_id)
+        booking = Booking.objects.create(teacher=teacher, **validated_data)
+        return booking

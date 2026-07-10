@@ -4,7 +4,7 @@ import { Calendar, DollarSign, Users, Clock, Star, Settings, ExternalLink, Check
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { getProfile, getTeacherProfile } from '../../api/profile';
-import { getMyAvailability, getMyBookings } from '../../api/availability';
+import { getMyAvailability, getMyBookings, approveBooking, rejectBooking, startSession, endSession, cancelBooking } from '../../api/availability';
 import defaultAvatar from '@/assets/def_avatar.avif';
 import { DAYS_SHORT, TIME_SLOTS, EMPTY_GRID, countWeeklySlots } from '../utils/availability';
 import { getTimezoneAbbr, formatSlotTime, DEFAULT_TIMEZONE } from '../../utils/preferences';
@@ -14,6 +14,7 @@ const DAYS = DAYS_SHORT;
 export function TeacherDashboard() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'overview' | 'sessions' | 'availability'>('overview');
+  const [sessionSubTab, setSessionSubTab] = useState<'upcoming' | 'completed' | 'rejected'>('upcoming');
   const [teacherName, setTeacherName] = useState('Teacher');
   const [teacherAvatar, setTeacherAvatar] = useState(defaultAvatar);
   const [profileStatus, setProfileStatus] = useState<'approved' | 'pending' | 'rejected'>('pending');
@@ -21,8 +22,145 @@ export function TeacherDashboard() {
   const [teacherTimezone, setTeacherTimezone] = useState(DEFAULT_TIMEZONE);
   const [upcomingSessions, setUpcomingSessions] = useState<any[]>([]);
   const [pastSessions, setPastSessions] = useState<any[]>([]);
+  const [rejectedSessions, setRejectedSessions] = useState<any[]>([]);
   const [earningsThisMonth, setEarningsThisMonth] = useState(0);
   const [studentCount, setStudentCount] = useState(0);
+
+  const fetchBookings = async (token: string, tz: string) => {
+    try {
+      const bookings = await getMyBookings(token, 'teacher');
+      const upcoming: any[] = [];
+      const past: any[] = [];
+      const rejected: any[] = [];
+      let totalEarnings = 0;
+      const activeStudents = new Set<string>();
+
+      const now = new Date();
+      bookings.forEach((b: any) => {
+        const sessionStart = new Date(b.scheduled_date);
+        const sessionEnd = new Date(sessionStart.getTime() + b.duration_minutes * 60 * 1000);
+        const hasPassed = sessionEnd.getTime() < now.getTime();
+
+        const isConfirmedOrPending = b.status === 'confirmed' || b.status === 'pending' || b.status === 'approved';
+        const isActive = isConfirmedOrPending && !hasPassed;
+
+        const session = {
+          id: String(b.id),
+          teacherId: String(b.teacher_id_read || b.teacher_id),
+          teacherName: b.teacher_name,
+          teacherAvatar: b.teacher_avatar || defaultAvatar,
+          studentName: b.student_name,
+          studentAvatar: b.student_avatar || defaultAvatar,
+          subject: b.subject,
+          date: new Date(b.scheduled_date).toLocaleDateString('en-AE', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' }),
+          time: formatSlotTime(b.scheduled_date, tz),
+          duration: b.duration_minutes,
+          status: b.status === 'rejected' ? 'rejected' : (isActive ? 'upcoming' : (b.status === 'completed' || (isConfirmedOrPending && hasPassed) ? 'completed' : b.status)),
+          realStatus: b.status,
+          tutoringMode: b.tutoring_mode,
+          studentAddress: b.student_address,
+          totalPaid: Number(b.amount),
+          meetingLink: b.meeting_link,
+          scheduledDate: b.scheduled_date,
+          paymentStatus: b.payment_status,
+          sessionStartTutor: b.session_start_tutor,
+          sessionStartStudent: b.session_start_student,
+          sessionStartedAt: b.session_started_at,
+          sessionEndTutor: b.session_end_tutor,
+          sessionEndStudent: b.session_end_student,
+          sessionEndedAt: b.session_ended_at,
+          extraAmount: Number(b.extra_amount || 0),
+          extraPaymentStatus: b.extra_payment_status,
+        };
+
+        if (b.status === 'rejected') {
+          rejected.push(session);
+        } else if (isActive) {
+          upcoming.push(session);
+        } else {
+          if (b.status === 'completed' || (isConfirmedOrPending && hasPassed)) {
+            session.status = 'completed';
+            totalEarnings += Number(b.amount);
+            activeStudents.add(b.student_name);
+          } else {
+            session.status = 'cancelled';
+          }
+          past.push(session);
+        }
+      });
+
+      upcoming.sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime());
+      past.sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime());
+      rejected.sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime());
+
+      setUpcomingSessions(upcoming);
+      setPastSessions(past);
+      setRejectedSessions(rejected);
+      setEarningsThisMonth(totalEarnings);
+      setStudentCount(activeStudents.size);
+    } catch (err) {
+      console.error('TeacherDashboard failed to load bookings:', err);
+    }
+  };
+
+  const handleApprove = async (bookingId: number) => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await approveBooking(token, bookingId);
+      await fetchBookings(token, teacherTimezone);
+    } catch (err: any) {
+      alert(err.message || 'Failed to approve booking.');
+    }
+  };
+
+  const handleReject = async (bookingId: number) => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await rejectBooking(token, bookingId);
+      await fetchBookings(token, teacherTimezone);
+    } catch (err: any) {
+      alert(err.message || 'Failed to reject booking.');
+    }
+  };
+
+  const handleCancelBooking = async (bookingId: number) => {
+    if (!window.confirm('Are you sure you want to cancel this booking? The slot will be returned to availability.')) {
+      return;
+    }
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await cancelBooking(token, bookingId);
+      await fetchBookings(token, teacherTimezone);
+      alert('Booking cancelled successfully.');
+    } catch (err: any) {
+      alert(err.message || 'Failed to cancel booking.');
+    }
+  };
+
+  const handleStartSession = async (bookingId: number) => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await startSession(token, bookingId);
+      await fetchBookings(token, teacherTimezone);
+    } catch (err: any) {
+      alert(err.message || 'Failed to start session.');
+    }
+  };
+
+  const handleEndSession = async (bookingId: number) => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await endSession(token, bookingId);
+      await fetchBookings(token, teacherTimezone);
+    } catch (err: any) {
+      alert(err.message || 'Failed to end session.');
+    }
+  };
 
   useEffect(() => {
     const token = localStorage.getItem('muallim_access_token');
@@ -68,65 +206,7 @@ export function TeacherDashboard() {
         // No availability set yet
       }
 
-      try {
-        const bookings = await getMyBookings(token, 'teacher');
-        const upcoming: any[] = [];
-        const past: any[] = [];
-        let totalEarnings = 0;
-        const activeStudents = new Set<string>();
-
-        const now = new Date();
-        bookings.forEach((b: any) => {
-          const sessionStart = new Date(b.scheduled_date);
-          const sessionEnd = new Date(sessionStart.getTime() + b.duration_minutes * 60 * 1000);
-          const hasPassed = sessionEnd.getTime() < now.getTime();
-
-          const isConfirmedOrPending = b.status === 'confirmed' || b.status === 'pending';
-          const isActive = isConfirmedOrPending && !hasPassed;
-
-          const session = {
-            id: String(b.id),
-            teacherId: String(b.teacher_id_read || b.teacher_id),
-            teacherName: b.teacher_name,
-            teacherAvatar: b.teacher_avatar || defaultAvatar,
-            studentName: b.student_name,
-            studentAvatar: b.student_avatar || defaultAvatar,
-            subject: b.subject,
-            date: new Date(b.scheduled_date).toLocaleDateString('en-AE', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' }),
-            time: formatSlotTime(b.scheduled_date, tz),
-            duration: b.duration_minutes,
-            status: isActive ? 'upcoming' : (b.status === 'completed' || (isConfirmedOrPending && hasPassed) ? 'completed' : b.status),
-            totalPaid: Number(b.amount),
-            meetingLink: b.meeting_link,
-            scheduledDate: b.scheduled_date,
-            paymentStatus: b.payment_status,
-          };
-
-          if (isActive) {
-            upcoming.push(session);
-          } else {
-            if (b.status === 'completed' || (isConfirmedOrPending && hasPassed)) {
-              session.status = 'completed';
-              totalEarnings += Number(b.amount);
-              activeStudents.add(b.student_name);
-            } else {
-              session.status = 'cancelled';
-            }
-            past.push(session);
-          }
-        });
-
-        // Sort bookings in ascending order (nearest sessions first)
-        upcoming.sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime());
-        past.sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime());
-
-        setUpcomingSessions(upcoming);
-        setPastSessions(past);
-        setEarningsThisMonth(totalEarnings);
-        setStudentCount(activeStudents.size);
-      } catch (err) {
-        console.error('TeacherDashboard failed to load bookings:', err);
-      }
+      await fetchBookings(token, tz);
     })();
   }, []);
 
@@ -138,6 +218,8 @@ export function TeacherDashboard() {
     { month: 'Jan', amount: 1800 },
   ];
   const maxEarnings = Math.max(...earningsData.map(d => d.amount));
+
+  const filteredSessions = sessionSubTab === 'upcoming' ? upcomingSessions : sessionSubTab === 'completed' ? pastSessions : rejectedSessions;
 
   return (
     <div className="min-h-screen bg-[#F8F6F1]">
@@ -264,17 +346,92 @@ export function TeacherDashboard() {
                       <p className="text-xs text-[#9CA3AF]">No upcoming sessions</p>
                     ) : (
                       upcomingSessions.slice(0, 3).map(s => (
-                        <div key={s.id} className="bg-[#F8F6F1] rounded-xl p-3">
-                          <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{s.subject}</p>
-                          <p className="text-[#9CA3AF] text-xs mt-0.5">Student: {s.studentName}</p>
-                          <div className="flex items-center gap-2 mt-2">
-                            <span className="text-[#C8962A] text-xs">{s.date} · {s.time}</span>
-                            {s.meetingLink && (
-                              <a href={s.meetingLink} className="text-[#9CA3AF] hover:text-[#C8962A] transition-colors" target="_blank" rel="noopener noreferrer">
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
+                        <div key={s.id} className="bg-[#F8F6F1] rounded-xl p-3 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{s.subject}</p>
+                            {s.realStatus === 'pending' && (
+                              <span className="px-1.5 py-0.5 rounded-full text-[8px] bg-amber-100 text-amber-800 font-bold tracking-wider animate-pulse">
+                                PENDING
+                              </span>
                             )}
                           </div>
+                          <p className="text-[#9CA3AF] text-xs">Student: {s.studentName}</p>
+                          <div className="flex items-center justify-between gap-2 mt-2">
+                            <span className="text-[#C8962A] text-xs">{s.date} · {s.time}</span>
+                            {s.realStatus === 'pending' ? (
+                              <div className="flex gap-1">
+                                <button
+                                  onClick={() => handleApprove(Number(s.id))}
+                                  className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-semibold transition-colors"
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  onClick={() => handleReject(Number(s.id))}
+                                  className="px-2 py-0.5 bg-red-600 hover:bg-red-700 text-white rounded text-[10px] font-semibold transition-colors"
+                                >
+                                  Reject
+                                </button>
+                              </div>
+                            ) : (
+                              s.tutoringMode === 'remote' && s.meetingLink && s.realStatus === 'approved' && (
+                                <a href={s.meetingLink} className="text-[#9CA3AF] hover:text-[#C8962A] transition-colors" target="_blank" rel="noopener noreferrer">
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              )
+                            )}
+                          </div>
+                          {s.tutoringMode === 'in_person' && s.studentAddress && (
+                            <p className="text-[#0D1B2A] text-[10px] pt-1.5 border-t border-[rgba(13,27,42,0.04)] truncate" title={s.studentAddress}>
+                              <span style={{ fontWeight: 600 }}>Addr:</span> {s.studentAddress}
+                            </p>
+                          )}
+                          
+                          {(s.realStatus === 'approved' || s.realStatus === 'confirmed') && (
+                            <div className="pt-2 border-t border-[rgba(13,27,42,0.04)] mt-2 flex flex-col gap-1">
+                              {!s.sessionStartedAt ? (
+                                s.sessionStartTutor ? (
+                                  <span className="text-[10px] text-[#9CA3AF] italic">Waiting for student to start...</span>
+                                ) : (
+                                  <div className="flex flex-col gap-1">
+                                    {s.sessionStartStudent && (
+                                      <span className="text-[10px] text-emerald-600 font-semibold">Student is waiting to start!</span>
+                                    )}
+                                    <button
+                                      onClick={() => handleStartSession(Number(s.id))}
+                                      className="w-full text-center py-1 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded text-[10px] font-semibold transition-colors"
+                                    >
+                                      Start Session
+                                    </button>
+                                  </div>
+                                )
+                              ) : !s.sessionEndedAt ? (
+                                s.sessionEndTutor ? (
+                                  <span className="text-[10px] text-[#9CA3AF] italic">Waiting for student to end...</span>
+                                ) : (
+                                  <div className="flex flex-col gap-1">
+                                    {s.sessionEndStudent && (
+                                      <span className="text-[10px] text-emerald-600 font-semibold">Student has ended. Confirm end!</span>
+                                    )}
+                                    <button
+                                      onClick={() => handleEndSession(Number(s.id))}
+                                      className="w-full text-center py-1 bg-red-600 hover:bg-red-700 text-white rounded text-[10px] font-semibold transition-colors"
+                                    >
+                                      End Session
+                                    </button>
+                                  </div>
+                                )
+                              ) : null}
+                              {['approved', 'confirmed'].includes(s.realStatus) && (
+                                <button
+                                  onClick={() => handleCancelBooking(Number(s.id))}
+                                  className="w-full text-center py-1 mt-1 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded text-[10px] font-semibold transition-colors"
+                                >
+                                  Cancel Booking
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       ))
                     )}
@@ -289,42 +446,166 @@ export function TeacherDashboard() {
 
           {activeTab === 'sessions' && (
             <div className="bg-white rounded-2xl border border-[rgba(13,27,42,0.06)] overflow-hidden">
-              <div className="px-5 py-4 border-b border-[rgba(13,27,42,0.06)]">
-                <h3 style={{ fontFamily: 'Fraunces, serif', fontWeight: 600, fontSize: '1.1rem', color: '#0D1B2A' }}>All Sessions</h3>
+              <div className="px-5 py-4 border-b border-[rgba(13,27,42,0.06)] flex items-center justify-between flex-wrap gap-2">
+                <h3 style={{ fontFamily: 'Fraunces, serif', fontWeight: 600, fontSize: '1.1rem', color: '#0D1B2A' }}>My Sessions</h3>
+                <div className="flex bg-[#F8F6F1] rounded-xl p-1 gap-1">
+                  {(['upcoming', 'completed', 'rejected'] as const).map(subTab => (
+                    <button
+                      key={subTab}
+                      onClick={() => setSessionSubTab(subTab)}
+                      className={`px-3 py-1.5 rounded-lg text-xs capitalize transition-colors ${
+                        sessionSubTab === subTab
+                          ? 'bg-white text-[#0D1B2A] shadow-sm'
+                          : 'text-[#9CA3AF]'
+                      }`}
+                      style={{ fontWeight: sessionSubTab === subTab ? 600 : 400 }}
+                    >
+                      {subTab}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className="divide-y divide-[rgba(13,27,42,0.06)]">
-                {[...upcomingSessions, ...pastSessions].length === 0 ? (
+                {filteredSessions.length === 0 ? (
                   <div className="px-5 py-8 text-center text-[#9CA3AF] text-sm">
-                    No sessions found
+                    No {sessionSubTab} sessions found
                   </div>
                 ) : (
-                  [...upcomingSessions, ...pastSessions].map(session => (
-                    <div key={session.id} className="px-5 py-4 flex items-center gap-4 hover:bg-[#F8F6F1]/50 transition-colors">
+                  filteredSessions.map(session => (
+                    <div key={session.id} className="px-5 py-4 flex flex-col sm:flex-row sm:items-center gap-4 hover:bg-[#F8F6F1]/50 transition-colors">
                       <div className="w-10 h-10 rounded-xl bg-[#F8F6F1] flex items-center justify-center shrink-0">
                         <Calendar className="w-5 h-5 text-[#C8962A]" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{session.subject}</p>
-                        <p className="text-[#9CA3AF] text-xs mt-0.5">{session.date} · {session.time} · {session.duration}min · Student: {session.studentName}</p>
-                      </div>
-                      <div className="text-right flex flex-col items-end gap-1">
-                        <p className="text-[#C8962A] text-sm" style={{ fontWeight: 600 }}>AED {session.totalPaid}</p>
-                        <div className="flex gap-2 items-center">
-                          <span className={`text-xs ${session.status === 'upcoming' ? 'text-emerald-600' : 'text-[#9CA3AF]'}`}>
-                            {session.status}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{session.subject}</p>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                            session.tutoringMode === 'in_person'
+                              ? 'bg-purple-100 text-purple-800'
+                              : 'bg-blue-100 text-blue-800'
+                          }`}>
+                            {session.tutoringMode === 'in_person' ? 'In-Person' : 'Remote'}
                           </span>
-                          {session.paymentStatus && (
-                            <span className="shrink-0 px-2 py-0.5 rounded-full text-[9px] bg-amber-100 text-amber-800 font-bold uppercase tracking-wider">
-                              {session.paymentStatus.replace('_', ' ')}
+                          {session.realStatus === 'pending' && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-800 font-bold tracking-wider animate-pulse">
+                              PENDING APPROVAL
+                            </span>
+                          )}
+                          {session.realStatus === 'approved' && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800 font-bold tracking-wider">
+                              APPROVED
+                            </span>
+                          )}
+                          {session.realStatus === 'rejected' && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-red-100 text-red-800 font-bold tracking-wider">
+                              REJECTED
                             </span>
                           )}
                         </div>
+                        <p className="text-[#9CA3AF] text-xs mt-0.5">{session.date} · {session.time} · {session.duration}min · Student: {session.studentName}</p>
+                        {session.tutoringMode === 'in_person' && session.studentAddress && (
+                          <p className="text-[#0D1B2A] text-xs mt-1 bg-[#F8F6F1] px-2 py-1 rounded-lg border border-[rgba(13,27,42,0.04)] inline-block">
+                            <span style={{ fontWeight: 600 }}>Address:</span> {session.studentAddress}
+                          </p>
+                        )}
+                        {session.tutoringMode === 'remote' && session.meetingLink && session.realStatus === 'approved' && (
+                          <div className="mt-1 flex items-center gap-1.5">
+                            <span className="text-[#9CA3AF] text-xs">Meeting:</span>
+                            <a href={session.meetingLink} className="text-[#C8962A] hover:underline text-xs flex items-center gap-0.5" target="_blank" rel="noopener noreferrer">
+                              Join Meeting <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                        )}
+                        {/* Session tracking controls */}
+                        {(session.realStatus === 'approved' || session.realStatus === 'confirmed') && (
+                          <div className="pt-2 border-t border-[rgba(13,27,42,0.04)] mt-2 flex flex-col gap-1 items-start">
+                            {!session.sessionStartedAt ? (
+                              session.sessionStartTutor ? (
+                                <span className="text-xs text-[#9CA3AF] italic">Waiting for student to start...</span>
+                              ) : (
+                                <div className="flex flex-col gap-1 items-start">
+                                  {session.sessionStartStudent && (
+                                    <span className="text-xs text-emerald-600 font-semibold">Student is waiting to start!</span>
+                                  )}
+                                  <button
+                                    onClick={() => handleStartSession(Number(session.id))}
+                                    className="px-3 py-1.5 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                                  >
+                                    Start Session
+                                  </button>
+                                </div>
+                              )
+                            ) : !session.sessionEndedAt ? (
+                              session.sessionEndTutor ? (
+                                <span className="text-xs text-[#9CA3AF] italic">Waiting for student to end...</span>
+                              ) : (
+                                <div className="flex flex-col gap-1 items-start">
+                                  {session.sessionEndStudent && (
+                                    <span className="text-xs text-emerald-600 font-semibold">Student has ended. Confirm end!</span>
+                                  )}
+                                  <button
+                                    onClick={() => handleEndSession(Number(session.id))}
+                                    className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                                  >
+                                    End Session
+                                  </button>
+                                </div>
+                              )
+                            ) : null}
+                          </div>
+                        )}
+
+                        {session.realStatus === 'completed' && session.extraAmount > 0 && (
+                          <div className="mt-2 text-xs bg-amber-500/10 border border-amber-500/20 p-2.5 rounded-xl max-w-xs space-y-1">
+                            <div className="flex justify-between font-semibold text-[#0D1B2A] gap-4">
+                              <span>Overtime Fee:</span>
+                              <span>AED {session.extraAmount.toFixed(2)}</span>
+                            </div>
+                            <div className="flex justify-between text-[10px]">
+                              <span className="text-[#9CA3AF]">Status:</span>
+                              <span className={session.extraPaymentStatus === 'completed' ? 'text-emerald-600 font-bold' : 'text-amber-600 font-bold animate-pulse'}>
+                                {session.extraPaymentStatus === 'completed' ? 'Paid' : 'Pending Student Payment'}
+                              </span>
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      {session.status === 'upcoming' && session.meetingLink && (
-                        <a href={session.meetingLink} className="p-2 hover:bg-[#F8F6F1] rounded-lg transition-colors" target="_blank" rel="noopener noreferrer">
-                          <ExternalLink className="w-4 h-4 text-[#9CA3AF]" />
-                        </a>
-                      )}
+                      <div className="text-right flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 shrink-0">
+                        <div>
+                          <p className="text-[#C8962A] text-sm" style={{ fontWeight: 600 }}>AED {session.totalPaid}</p>
+                          <div className="flex gap-2 items-center justify-end">
+                            {session.paymentStatus && (
+                              <span className="shrink-0 px-2 py-0.5 rounded-full text-[9px] bg-amber-100 text-amber-800 font-bold uppercase tracking-wider">
+                                {session.paymentStatus.replace('_', ' ')}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {session.realStatus === 'pending' && (
+                          <div className="flex gap-1.5">
+                            <button
+                              onClick={() => handleApprove(Number(session.id))}
+                              className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              onClick={() => handleReject(Number(session.id))}
+                              className="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )}
+                        {['approved', 'confirmed'].includes(session.realStatus) && (
+                          <button
+                            onClick={() => handleCancelBooking(Number(session.id))}
+                            className="px-3 py-1 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                          >
+                            Cancel Booking
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))
                 )}
@@ -335,7 +616,8 @@ export function TeacherDashboard() {
           {activeTab === 'availability' && (() => {
             const bookedKeys = new Set<string>();
             [...upcomingSessions, ...pastSessions].forEach((s: any) => {
-              if (s.scheduledDate && s.status === 'upcoming') {
+              const isBlockingStatus = s.realStatus === 'pending' || s.realStatus === 'approved' || s.realStatus === 'confirmed';
+              if (s.status === 'upcoming' && s.scheduledDate && isBlockingStatus) {
                 try {
                   const d = new Date(s.scheduledDate);
                   const dayName = d.toLocaleDateString('en-US', { timeZone: teacherTimezone, weekday: 'short' });

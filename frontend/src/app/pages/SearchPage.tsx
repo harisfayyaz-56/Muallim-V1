@@ -44,7 +44,19 @@ export function SearchPage() {
     (async () => {
       try {
         const token = localStorage.getItem('muallim_access_token');
-        const cats = await getTeacherCategories(token || undefined);
+        let cats;
+        try {
+          cats = await getTeacherCategories(token || undefined);
+        } catch (err) {
+          if (token) {
+            console.warn('Fetching categories failed, retrying anonymously...', err);
+            localStorage.removeItem('muallim_access_token');
+            localStorage.removeItem('muallim_refresh_token');
+            cats = await getTeacherCategories(undefined);
+          } else {
+            throw err;
+          }
+        }
         setCategories(cats);
       } catch (err) {
         console.error('Error fetching categories:', err);
@@ -58,18 +70,37 @@ export function SearchPage() {
       setLoading(true);
       try {
         const token = localStorage.getItem('muallim_access_token');
-        const cat = categories.find(c => c.id === selectedCategory);
-        const subjectParam = cat ? cat.label : undefined;
+        const subjectParam = selectedCategory ? selectedCategory.replace(/_/g, ' ') : undefined;
 
-        const res = await getTeachers({
-          page: currentPage,
-          search: query || undefined,
-          subject: subjectParam,
-          min_rate: priceRange[0] || undefined,
-          max_rate: priceRange[1] || undefined,
-          min_rating: minRating || undefined,
-          ordering: sortBy || undefined,
-        }, token || undefined);
+        let res;
+        try {
+          res = await getTeachers({
+            page: currentPage,
+            search: query || undefined,
+            subject: subjectParam,
+            min_rate: priceRange[0] || undefined,
+            max_rate: priceRange[1] || undefined,
+            min_rating: minRating || undefined,
+            ordering: sortBy || undefined,
+          }, token || undefined);
+        } catch (err) {
+          if (token) {
+            console.warn('Authenticated search failed, retrying anonymously...', err);
+            localStorage.removeItem('muallim_access_token');
+            localStorage.removeItem('muallim_refresh_token');
+            res = await getTeachers({
+              page: currentPage,
+              search: query || undefined,
+              subject: subjectParam,
+              min_rate: priceRange[0] || undefined,
+              max_rate: priceRange[1] || undefined,
+              min_rating: minRating || undefined,
+              ordering: sortBy || undefined,
+            }, undefined);
+          } else {
+            throw err;
+          }
+        }
 
         setTeachers(res.results.map(mapProfileToTeacher));
         setTotalCount(res.count);
@@ -79,7 +110,7 @@ export function SearchPage() {
         setLoading(false);
       }
     })();
-  }, [currentPage, query, selectedCategory, priceRange, sortBy, minRating, categories]);
+  }, [currentPage, query, selectedCategory, priceRange, sortBy, minRating]);
 
   const changeCategory = (catId: string) => {
     setSelectedCategory(catId);

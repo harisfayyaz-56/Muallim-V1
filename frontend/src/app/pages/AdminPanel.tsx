@@ -4,6 +4,9 @@ import { Link, useNavigate } from 'react-router';
 import { CheckCircle, XCircle, Clock, Users, BookOpen, DollarSign, AlertTriangle, Eye, Loader2, AlertCircle, ShieldBan, ShieldCheck, Mail, MailX, LogOut } from 'lucide-react';
 import { getTeacherApplications, approveTeacher, rejectTeacher, getAdminUsers, suspendUser, unsuspendUser, getProfile } from '../../api/profile';
 import { useAuth } from '../context/AuthContext';
+import { getMyBookings } from '../../api/availability';
+import defaultAvatar from '@/assets/def_avatar.avif';
+import { Calendar } from 'lucide-react';
 
 type AppStatus = 'pending' | 'approved' | 'rejected';
 interface Application {
@@ -25,12 +28,14 @@ export function AdminPanel() {
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [authError, setAuthError] = useState('');
-  const [activeTab, setActiveTab] = useState<'applications' | 'users'>('applications');
+  const [activeTab, setActiveTab] = useState<'applications' | 'users' | 'bookings'>('applications');
   const [filter, setFilter] = useState<AppStatus | 'all'>('all');
   const [selectedApp, setSelectedApp] = useState<Application | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [showRejectDialog, setShowRejectDialog] = useState<string | null>(null);
   const [userFilter, setUserFilter] = useState<'all' | 'suspended' | 'unverified'>('all');
+  const [bookings, setBookings] = useState<any[]>([]);
+  const [bookingFilter, setBookingFilter] = useState<'all' | 'upcoming' | 'completed' | 'cancelled' | 'rejected'>('all');
 
   useEffect(() => {
     const token = localStorage.getItem('muallim_access_token');
@@ -42,6 +47,7 @@ export function AdminPanel() {
         setIsAdmin(true);
         setApplications(data);
         try { const u = await getAdminUsers(token); setUsers(u); } catch {}
+        try { const b = await getMyBookings(token); setBookings(b); } catch {}
       } catch (err: any) {
         setAuthError(err.message?.includes('403') ? 'You do not have admin permissions' : 'Error verifying admin access');
       } finally { setLoading(false); }
@@ -126,9 +132,9 @@ export function AdminPanel() {
           </div>
         </div>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex gap-1 border-t border-white/10">
-          {(['applications', 'users'] as const).map(tab => (
+          {(['applications', 'users', 'bookings'] as const).map(tab => (
             <button key={tab} onClick={() => setActiveTab(tab)} className={`px-5 py-3 text-sm capitalize transition-colors border-b-2 -mb-px ${activeTab === tab ? 'border-[#C8962A] text-white' : 'border-transparent text-white/50 hover:text-white/80'}`} style={{ fontWeight: activeTab === tab ? 600 : 400 }}>
-              {tab === 'applications' ? 'Teacher Applications' : 'User Management'}
+              {tab === 'applications' ? 'Teacher Applications' : tab === 'users' ? 'User Management' : 'Booked Slots & Sessions'}
             </button>
           ))}
         </div>
@@ -252,6 +258,157 @@ export function AdminPanel() {
               </div>
             </div>
           )}
+
+          {activeTab === 'bookings' && (() => {
+            const filteredBookings = bookings.filter(b => {
+              if (bookingFilter === 'all') return true;
+              if (bookingFilter === 'upcoming') return ['pending', 'approved', 'confirmed'].includes(b.status);
+              if (bookingFilter === 'completed') return b.status === 'completed';
+              if (bookingFilter === 'cancelled') return b.status === 'cancelled';
+              if (bookingFilter === 'rejected') return b.status === 'rejected';
+              return true;
+            });
+
+            return (
+              <div className="bg-white rounded-2xl border border-[rgba(13,27,42,0.06)] overflow-hidden">
+                <div className="px-5 py-4 border-b border-[rgba(13,27,42,0.06)] flex items-center justify-between flex-wrap gap-3">
+                  <h2 style={{ fontFamily: 'Fraunces, serif', fontWeight: 600, fontSize: '1rem', color: '#0D1B2A' }}>
+                    All Booked Slots & Sessions ({bookings.length})
+                  </h2>
+                  <div className="flex bg-[#F8F6F1] rounded-xl p-1 gap-1">
+                    {(['all', 'upcoming', 'completed', 'cancelled', 'rejected'] as const).map(f => (
+                      <button
+                        key={f}
+                        onClick={() => setBookingFilter(f)}
+                        className={`px-3 py-1.5 rounded-lg text-xs capitalize transition-colors ${
+                          bookingFilter === f ? 'bg-white text-[#0D1B2A] shadow-sm' : 'text-[#9CA3AF]'
+                        }`}
+                        style={{ fontWeight: bookingFilter === f ? 600 : 400 }}
+                      >
+                        {f === 'all'
+                          ? `All (${bookings.length})`
+                          : f === 'upcoming'
+                          ? `Upcoming (${bookings.filter(b => ['pending', 'approved', 'confirmed'].includes(b.status)).length})`
+                          : f === 'completed'
+                          ? `Completed (${bookings.filter(b => b.status === 'completed').length})`
+                          : f === 'cancelled'
+                          ? `Cancelled (${bookings.filter(b => b.status === 'cancelled').length})`
+                          : `Rejected (${bookings.filter(b => b.status === 'rejected').length})`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-[#F8F6F1] border-b border-[rgba(13,27,42,0.05)] text-[#0D1B2A] text-xs font-semibold">
+                        <th className="px-5 py-3">Session Details</th>
+                        <th className="px-5 py-3">Student</th>
+                        <th className="px-5 py-3">Teacher</th>
+                        <th className="px-5 py-3">Date & Time</th>
+                        <th className="px-5 py-3">Mode</th>
+                        <th className="px-5 py-3">Amount</th>
+                        <th className="px-5 py-3">Payment</th>
+                        <th className="px-5 py-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[rgba(13,27,42,0.04)] font-sans">
+                      {filteredBookings.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="py-10 text-center text-[#9CA3AF] text-sm">
+                            No bookings found
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredBookings.map(b => (
+                          <tr key={b.id} className="hover:bg-[#F8F6F1]/30 transition-colors text-xs text-[#0D1B2A]">
+                            <td className="px-5 py-4">
+                              <span className="font-semibold text-xs block text-[#0D1B2A]">ID #{b.id}</span>
+                              <span className="text-[#9CA3AF] text-[10px] block mt-0.5">{b.subject}</span>
+                            </td>
+                            <td className="px-5 py-4">
+                              <div className="flex items-center gap-2">
+                                <img
+                                  src={b.student_avatar || defaultAvatar}
+                                  alt={b.student_name}
+                                  className="w-7 h-7 rounded-full object-cover border border-[#C8962A]/20"
+                                />
+                                <span className="font-medium">{b.student_name}</span>
+                              </div>
+                            </td>
+                            <td className="px-5 py-4">
+                              <div className="flex items-center gap-2">
+                                <img
+                                  src={b.teacher_avatar || defaultAvatar}
+                                  alt={b.teacher_name}
+                                  className="w-7 h-7 rounded-full object-cover border border-[#C8962A]/20"
+                                />
+                                <span className="font-medium">{b.teacher_name}</span>
+                              </div>
+                            </td>
+                            <td className="px-5 py-4 font-medium text-[#0D1B2A]">
+                              {new Date(b.scheduled_date).toLocaleString('en-US', {
+                                weekday: 'short',
+                                month: 'short',
+                                day: 'numeric',
+                                hour: 'numeric',
+                                minute: '2-digit',
+                              })}
+                            </td>
+                            <td className="px-5 py-4">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                  b.tutoring_mode === 'in_person'
+                                    ? 'bg-purple-100 text-purple-800'
+                                    : 'bg-blue-100 text-blue-800'
+                                }`}
+                              >
+                                {b.tutoring_mode === 'in_person' ? 'In-Person' : 'Remote'}
+                              </span>
+                            </td>
+                            <td className="px-5 py-4 font-semibold text-[#C8962A]">
+                              AED {Number(b.amount).toFixed(2)}
+                            </td>
+                            <td className="px-5 py-4">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider ${
+                                  b.payment_status === 'completed'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : b.payment_status === 'holding_mock'
+                                    ? 'bg-blue-100 text-blue-800 animate-pulse'
+                                    : b.payment_status === 'refunded_mock'
+                                    ? 'bg-gray-100 text-gray-800'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                {(b.payment_status || 'pending').replace('_', ' ')}
+                              </span>
+                            </td>
+                            <td className="px-5 py-4">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                                  b.status === 'completed'
+                                    ? 'bg-indigo-100 text-indigo-800'
+                                    : b.status === 'approved' || b.status === 'confirmed'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : b.status === 'cancelled'
+                                    ? 'bg-rose-100 text-rose-800'
+                                    : b.status === 'rejected'
+                                    ? 'bg-red-100 text-red-800'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                {b.status}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )})()}
         </div>
       )}
 

@@ -3,8 +3,8 @@ from django.contrib.auth.models import User
 from django.urls import reverse
 from rest_framework.test import APIClient
 from rest_framework import status
-from api.models import UserProfile, Teacher, Booking
-from api.models.bookings import TeacherAvailability
+from users.models import UserProfile, Teacher, TeacherAvailability
+from bookings.models import Booking
 from datetime import datetime, date, time, timedelta
 
 @override_settings(DEBUG=True)
@@ -467,7 +467,7 @@ class UserManagementTests(TestCase):
         self.assertEqual(response.data['notes'], 'I want to study algebra.')
         
         # Verify payment details are automatically recorded in mock escrow/holding state
-        from api.models.payments import Payment
+        from bookings.models import Payment
         from decimal import Decimal
         payment = Payment.objects.get(booking_id=response.data['id'])
         self.assertEqual(payment.payment_status, 'holding_mock')
@@ -735,4 +735,97 @@ class ChatTests(TestCase):
         link_resp = self.client.post(send_url, {'content': 'Let\'s meet on zoom.us/j/123456'}, format='json')
         self.assertEqual(link_resp.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('external meeting', link_resp.data['detail'].lower())
+
+
+class AuthenticationTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username='testuser',
+            email='testuser@example.com',
+            password='password123',
+            first_name='Test',
+            last_name='User'
+        )
+        self.profile = UserProfile.objects.create(
+            user=self.user,
+            user_type='student',
+            email_verified=True,
+            is_suspended=False,
+            timezone='Asia/Dubai'
+        )
+
+    def test_login_case_insensitivity_and_whitespace(self):
+        login_url = reverse('token_obtain_pair')
+        
+        # 1. Login with exact email
+        payload = {
+            'email': 'testuser@example.com',
+            'password': 'password123'
+        }
+        response = self.client.post(login_url, payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn('access', response.data)
+
+        # 2. Login with mixed case email and surrounding spaces
+        payload_spaces = {
+            'email': '  TestUser@Example.Com  ',
+            'password': 'password123'
+        }
+        response_spaces = self.client.post(login_url, payload_spaces, format='json')
+        self.assertEqual(response_spaces.status_code, status.HTTP_200_OK)
+        self.assertIn('access', response_spaces.data)
+
+        # 3. Login with username and surrounding spaces
+        payload_username = {
+            'email': '  testuser  ',
+            'password': 'password123'
+        }
+        response_username = self.client.post(login_url, payload_username, format='json')
+        self.assertEqual(response_username.status_code, status.HTTP_200_OK)
+
+    def test_registration_case_insensitivity_and_whitespace(self):
+        register_url = reverse('api-register')
+        
+        # 1. Register with mixed case and surrounding spaces
+        payload = {
+            'email': '  NewAuthUser@Example.Com  ',
+            'password': 'newpassword123',
+            'first_name': 'New',
+            'last_name': 'User'
+        }
+        response = self.client.post(register_url, payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        
+        # Verify user is created with lowercase email and stripped spaces
+        new_user = User.objects.get(email='newauthuser@example.com')
+        self.assertEqual(new_user.email, 'newauthuser@example.com')
+
+        # 2. Re-register with same email in different casing/spaces -> should fail
+        response_dup = self.client.post(register_url, payload, format='json')
+        self.assertEqual(response_dup.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('already exists', response_dup.data['detail'].lower())
+
+    def test_password_reset_case_insensitivity_and_whitespace(self):
+        # 1. Request password reset
+        reset_request_url = reverse('api-password-reset')
+        payload = {
+            'email': '  TESTUSER@EXAMPLE.COM  '
+        }
+        response = self.client.post(reset_request_url, payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        # 2. Set password by email
+        set_password_url = reverse('api-set-password-by-email')
+        set_payload = {
+            'email': '  TESTUSER@EXAMPLE.COM  ',
+            'password': 'newpassword123'
+        }
+        set_response = self.client.post(set_password_url, set_payload, format='json')
+        self.assertEqual(set_response.status_code, status.HTTP_200_OK)
+        
+        # Verify password changed
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('newpassword123'))
+
 

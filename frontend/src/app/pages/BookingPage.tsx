@@ -22,7 +22,7 @@ function generateCalendar(year: number, month: number) {
   return days;
 }
 
-const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 export function BookingPage() {
   const { teacherId } = useParams<{ teacherId: string }>();
@@ -32,7 +32,7 @@ export function BookingPage() {
   const [error, setError] = useState('');
 
   const today = new Date();
-  
+
   // Parse URL parameters synchronously
   const urlParamsInit = new URLSearchParams(window.location.search);
   const preDayInit = urlParamsInit.get('day');
@@ -40,7 +40,7 @@ export function BookingPage() {
   const preDurInit = urlParamsInit.get('duration');
 
   const initialDuration = preDurInit && (Number(preDurInit) === 30 || Number(preDurInit) === 60) ? Number(preDurInit) : 60;
-  
+
   let initialSlot: BookableSlot | null = null;
   let initialStep: 'select' | 'confirm' | 'success' = 'select';
   let initialDay: number | null = null;
@@ -58,13 +58,13 @@ export function BookingPage() {
         const currentDayOfWeek = todayObj.getDay();
         let diff = targetDayOfWeek - currentDayOfWeek;
         if (diff <= 0) diff += 7;
-        
+
         const targetDate = new Date();
         targetDate.setDate(todayObj.getDate() + diff);
-        
+
         const [hours, minutes] = preTimeInit.split(':').map(Number);
         const localDt = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), hours, minutes, 0, 0);
-        
+
         initialSlot = {
           time: preTimeInit,
           utc: localDt.toISOString(),
@@ -72,7 +72,11 @@ export function BookingPage() {
         };
         const preSubjectInit = urlParamsInit.get('subject') || '';
         const preNotesInit = urlParamsInit.get('notes') || '';
-        if (preSubjectInit.trim() && preNotesInit.trim()) {
+        const preModeInit = urlParamsInit.get('tutoring_mode') || 'remote';
+        const preAddressInit = urlParamsInit.get('student_address') || '';
+        const isModeValid = preModeInit === 'remote' || (preModeInit === 'in_person' && preAddressInit.trim() !== '');
+
+        if (preSubjectInit.trim() && preNotesInit.trim() && isModeValid) {
           initialStep = 'confirm';
         } else {
           initialStep = 'select';
@@ -94,6 +98,10 @@ export function BookingPage() {
   const [step, setStep] = useState<'select' | 'confirm' | 'success'>(initialStep);
   const [subject, setSubject] = useState(urlParamsInit.get('subject') || '');
   const [learningNote, setLearningNote] = useState(urlParamsInit.get('notes') || '');
+  const [tutoringMode, setTutoringMode] = useState<'remote' | 'in_person'>(
+    (urlParamsInit.get('tutoring_mode') as 'remote' | 'in_person') || 'remote'
+  );
+  const [studentAddress, setStudentAddress] = useState(urlParamsInit.get('student_address') || '');
   const [weeklySlots, setWeeklySlots] = useState<Record<string, string[]>>({});
   const [dateSlots30, setDateSlots30] = useState<BookableSlot[]>([]);
   const [dateSlots60, setDateSlots60] = useState<BookableSlot[]>([]);
@@ -173,7 +181,7 @@ export function BookingPage() {
         const res = await getTeacherSlotsForDate(teacherId, dateStr, 30, viewerTimezone, token);
         const slots = res.slots.filter(s => s.available);
         setDateSlots30(slots);
-        
+
         const params = new URLSearchParams(window.location.search);
         const preTime = params.get('time');
         const preDur = params.get('duration');
@@ -202,7 +210,7 @@ export function BookingPage() {
         const res = await getTeacherSlotsForDate(teacherId, dateStr, 60, viewerTimezone, token);
         const slots = res.slots.filter(s => s.available);
         setDateSlots60(slots);
-        
+
         const params = new URLSearchParams(window.location.search);
         const preTime = params.get('time');
         const preDur = params.get('duration');
@@ -253,6 +261,10 @@ export function BookingPage() {
       setBookingError('Subject and Learning Note are required.');
       return;
     }
+    if (tutoringMode === 'in_person' && !studentAddress.trim()) {
+      setBookingError('Address is required for In-Person tutoring.');
+      return;
+    }
     setPaying(true);
     setBookingError('');
     try {
@@ -264,6 +276,8 @@ export function BookingPage() {
         amount: total.toFixed(2),
         notes: learningNote,
         description: learningNote,
+        tutoring_mode: tutoringMode,
+        student_address: tutoringMode === 'in_person' ? studentAddress : undefined,
       });
       setCreatedBooking(booking);
       setStep('success');
@@ -462,12 +476,11 @@ export function BookingPage() {
                           key={i}
                           onClick={() => hasSlots && (setSelectedDay(day), setSelectedSlot(null))}
                           disabled={!hasSlots}
-                          className={`relative aspect-square flex items-center justify-center rounded-xl text-sm transition-all duration-150 ${
-                            isSelected ? 'bg-[#C8962A] text-white shadow-md' :
-                            isToday ? 'border-2 border-[#C8962A] text-[#0D1B2A]' :
-                            hasSlots ? 'hover:bg-[#F8F6F1] text-[#0D1B2A] cursor-pointer' :
-                            'text-[#C9B99A] cursor-default'
-                          }`}
+                          className={`relative aspect-square flex items-center justify-center rounded-xl text-sm transition-all duration-150 ${isSelected ? 'bg-[#C8962A] text-white shadow-md' :
+                              isToday ? 'border-2 border-[#C8962A] text-[#0D1B2A]' :
+                                hasSlots ? 'hover:bg-[#F8F6F1] text-[#0D1B2A] cursor-pointer' :
+                                  'text-[#C9B99A] cursor-default'
+                            }`}
                           style={{ fontWeight: isSelected ? 700 : 400 }}
                         >
                           {day}
@@ -486,7 +499,7 @@ export function BookingPage() {
                     <h3 style={{ fontFamily: 'Fraunces, serif', fontWeight: 600, color: '#0D1B2A' }} className="border-b border-[rgba(13,27,42,0.06)] pb-3">
                       Available Times — {selectedDate?.toLocaleDateString('en-AE', { weekday: 'long', day: 'numeric', month: 'short' })}
                     </h3>
-                    
+
                     {/* 30 Minutes Slots */}
                     {sessionDurations.includes('30') && (
                       <div>
@@ -506,11 +519,10 @@ export function BookingPage() {
                                   setDuration(30);
                                   setSelectedSlot(selectedSlot?.utc === slot.utc && duration === 30 ? null : slot);
                                 }}
-                                className={`py-2 rounded-xl text-xs border transition-all ${
-                                  selectedSlot?.utc === slot.utc && duration === 30
+                                className={`py-2 rounded-xl text-xs border transition-all ${selectedSlot?.utc === slot.utc && duration === 30
                                     ? 'bg-[#C8962A] border-[#C8962A] text-white font-semibold'
                                     : 'bg-[#F8F6F1] border-transparent text-[#0D1B2A] hover:border-[#C8962A]/30'
-                                }`}
+                                  }`}
                               >
                                 {slot.time}
                               </button>
@@ -539,11 +551,10 @@ export function BookingPage() {
                                   setDuration(60);
                                   setSelectedSlot(selectedSlot?.utc === slot.utc && duration === 60 ? null : slot);
                                 }}
-                                className={`py-2 rounded-xl text-xs border transition-all ${
-                                  selectedSlot?.utc === slot.utc && duration === 60
+                                className={`py-2 rounded-xl text-xs border transition-all ${selectedSlot?.utc === slot.utc && duration === 60
                                     ? 'bg-[#C8962A] border-[#C8962A] text-white font-semibold'
                                     : 'bg-[#F8F6F1] border-transparent text-[#0D1B2A] hover:border-[#C8962A]/30'
-                                }`}
+                                  }`}
                               >
                                 {slot.time}
                               </button>
@@ -589,7 +600,6 @@ export function BookingPage() {
                         required
                       />
                     </div>
-
                     <div>
                       <label className="block text-xs text-[#9CA3AF] mb-1.5" style={{ fontWeight: 600 }}>Learning Note *</label>
                       <textarea
@@ -600,6 +610,47 @@ export function BookingPage() {
                         required
                       />
                     </div>
+
+                    <div>
+                      <label className="block text-xs text-[#9CA3AF] mb-1.5" style={{ fontWeight: 600 }}>Tutoring Mode *</label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setTutoringMode('remote')}
+                          className={`py-2 px-3 rounded-xl border text-sm transition-colors ${tutoringMode === 'remote'
+                              ? 'bg-[#0D1B2A] text-white border-[#0D1B2A]'
+                              : 'bg-white text-[#0D1B2A] border-[rgba(13,27,42,0.15)] hover:bg-[#F8F6F1]'
+                            }`}
+                          style={{ fontWeight: 500 }}
+                        >
+                          Remote
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTutoringMode('in_person')}
+                          className={`py-2 px-3 rounded-xl border text-sm transition-colors ${tutoringMode === 'in_person'
+                              ? 'bg-[#0D1B2A] text-white border-[#0D1B2A]'
+                              : 'bg-white text-[#0D1B2A] border-[rgba(13,27,42,0.15)] hover:bg-[#F8F6F1]'
+                            }`}
+                          style={{ fontWeight: 500 }}
+                        >
+                          In-Person
+                        </button>
+                      </div>
+                    </div>
+
+                    {tutoringMode === 'in_person' && (
+                      <div>
+                        <label className="block text-xs text-[#9CA3AF] mb-1.5" style={{ fontWeight: 600 }}>Student Address *</label>
+                        <textarea
+                          value={studentAddress}
+                          onChange={e => setStudentAddress(e.target.value)}
+                          placeholder="Enter your complete address for the tutoring session... (Required)"
+                          className="w-full px-3 py-2 rounded-xl border border-[rgba(13,27,42,0.15)] text-sm text-[#0D1B2A] focus:outline-none focus:border-[#C8962A] transition-colors min-h-[60px]"
+                          required
+                        />
+                      </div>
+                    )}
 
                     <div className="bg-[#F8F6F1] rounded-xl p-4 space-y-2 text-sm">
                       <div className="flex justify-between">
@@ -621,13 +672,12 @@ export function BookingPage() {
                     </div>
 
                     <button
-                      onClick={() => selectedDay && selectedSlot && subject.trim() && learningNote.trim() && setStep('confirm')}
-                      disabled={!selectedDay || !selectedSlot || !subject.trim() || !learningNote.trim()}
-                      className={`w-full py-3 rounded-xl text-sm transition-colors ${
-                        selectedDay && selectedSlot && subject.trim() && learningNote.trim()
+                      onClick={() => selectedDay && selectedSlot && subject.trim() && learningNote.trim() && (tutoringMode === 'remote' || studentAddress.trim()) && setStep('confirm')}
+                      disabled={!selectedDay || !selectedSlot || !subject.trim() || !learningNote.trim() || (tutoringMode === 'in_person' && !studentAddress.trim())}
+                      className={`w-full py-3 rounded-xl text-sm transition-colors ${selectedDay && selectedSlot && subject.trim() && learningNote.trim() && (tutoringMode === 'remote' || studentAddress.trim())
                           ? 'bg-[#C8962A] hover:bg-[#b8851f] text-white shadow-md'
                           : 'bg-[#F0ECE4] text-[#C9B99A] cursor-not-allowed'
-                      }`}
+                        }`}
                       style={{ fontWeight: 600 }}
                     >
                       Continue to Payment
@@ -657,6 +707,8 @@ export function BookingPage() {
                       { label: 'Duration', value: `${duration} minutes` },
                       { label: 'Subject', value: subject },
                       { label: 'Learning Note', value: learningNote },
+                      { label: 'Tutoring Mode', value: tutoringMode === 'remote' ? 'Remote' : 'In-Person' },
+                      ...(tutoringMode === 'in_person' ? [{ label: 'Address', value: studentAddress }] : []),
                     ].map(row => (
                       <div key={row.label} className="flex justify-between gap-4">
                         <span className="text-[#9CA3AF] shrink-0">{row.label}</span>

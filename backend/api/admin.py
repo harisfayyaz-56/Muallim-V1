@@ -1,10 +1,13 @@
 from django.contrib import admin
+from django.utils import timezone
 from django.utils.html import format_html
-from .models import (
-    UserProfile, Teacher, Student, TeacherAvailability,
-    Booking, Review, Thread, Message, Payment, Wallet, WalletTransaction,
-    Dispute, AdminRequest
-)
+from django.shortcuts import render
+from django.core.mail import send_mail
+import os
+from users.models import UserProfile, Teacher, Student, TeacherAvailability
+from reviews.models import Review
+from bookings.models import Booking, Payment, Dispute
+from chat.models import Thread, Message
 
 
 # =====================
@@ -13,13 +16,13 @@ from .models import (
 
 @admin.register(UserProfile)
 class UserProfileAdmin(admin.ModelAdmin):
-    list_display = ('user', 'user_type', 'phone', 'location', 'timezone', 'currency', 'is_suspended', 'created_at')
-    list_filter = ('user_type', 'timezone', 'is_suspended', 'created_at')
+    list_display = ('user', 'user_type', 'phone', 'location', 'timezone', 'currency', 'email_verified', 'is_suspended', 'created_at')
+    list_filter = ('user_type', 'timezone', 'email_verified', 'is_suspended', 'created_at')
     search_fields = ('user__username', 'user__email', 'phone')
     readonly_fields = ('created_at', 'updated_at', 'currency')
     fieldsets = (
         ('User', {'fields': ('user',)}),
-        ('Profile Info', {'fields': ('user_type', 'bio', 'phone', 'location', 'profile_picture', 'is_suspended')}),
+        ('Profile Info', {'fields': ('user_type', 'bio', 'phone', 'location', 'profile_picture', 'email_verified', 'is_suspended')}),
         ('Preferences', {'fields': ('timezone', 'currency')}),
         ('Timestamps', {'fields': ('created_at', 'updated_at'), 'classes': ('collapse',)}),
     )
@@ -38,16 +41,17 @@ class UserProfileAdmin(admin.ModelAdmin):
 
 @admin.register(Teacher)
 class TeacherAdmin(admin.ModelAdmin):
-    list_display = ('get_name', 'hourly_rate', 'experience_level', 'rating_display', 'is_verified', 'lessons_completed')
-    list_filter = ('experience_level', 'is_verified', 'created_at')
+    list_display = ('get_name', 'hourly_rate', 'experience_level', 'rating_display', 'status', 'is_verified', 'lessons_completed')
+    list_filter = ('status', 'experience_level', 'is_verified', 'created_at')
     search_fields = ('user__username', 'user__email', 'subjects')
     readonly_fields = ('created_at', 'updated_at', 'rating', 'total_reviews', 'students_count', 'lessons_completed')
+    actions = ['approve_teachers', 'reject_teachers']
     fieldsets = (
         ('User', {'fields': ('user',)}),
         ('Basic Info', {'fields': ('bio', 'qualifications', 'subjects', 'languages')}),
         ('Pricing', {'fields': ('hourly_rate',)}),
         ('Experience', {'fields': ('experience_level',)}),
-        ('Verification', {'fields': ('is_verified', 'verification_date')}),
+        ('Verification & Status', {'fields': ('status', 'rejection_reason', 'is_verified', 'verification_date')}),
         ('Statistics', {'fields': ('rating', 'total_reviews', 'students_count', 'lessons_completed'), 'classes': ('collapse',)}),
         ('Timestamps', {'fields': ('created_at', 'updated_at'), 'classes': ('collapse',)}),
     )
@@ -63,6 +67,174 @@ class TeacherAdmin(admin.ModelAdmin):
             color, obj.rating, 5
         )
     rating_display.short_description = 'Rating'
+
+    def save_model(self, request, obj, form, change):
+        if change:
+            # We are editing an existing teacher
+            old_obj = Teacher.objects.get(pk=obj.pk)
+            # If status changed
+            if old_obj.status != obj.status:
+                frontend_domain = os.environ.get('FRONTEND_DOMAIN', 'http://localhost:3000')
+                
+                if obj.status == 'approved':
+                    obj.verification_date = timezone.now()
+                    obj.is_verified = True
+                    try:
+                        teacher_name = obj.user.get_full_name() or obj.user.username
+                        html_message = f"""
+                        <html>
+                            <body>
+                                <h2>Congratulations! Your Teacher Profile is Approved</h2>
+                                <p>Dear {teacher_name},</p>
+                                <p>We're excited to let you know that your teacher profile has been approved and verified by our admin team.</p>
+                                <p>You can now:</p>
+                                <ul>
+                                    <li>Appear in the teacher directory</li>
+                                    <li>Accept student booking requests</li>
+                                    <li>Start teaching on our platform</li>
+                                </ul>
+                                <p><a href="{frontend_domain}" style="padding: 10px 20px; background-color: #C8962A; color: white; text-decoration: none; border-radius: 5px;">Go to Dashboard</a></p>
+                                <p>Best regards,<br>Muallim Team</p>
+                            </body>
+                        </html>
+                        """
+                        send_mail(
+                            subject='Your Teacher Profile Has Been Approved',
+                            message=f'Your teacher profile has been approved. Log in to your dashboard to get started.',
+                            from_email=None,
+                            recipient_list=[obj.user.email],
+                            html_message=html_message,
+                            fail_silently=True,
+                        )
+                    except Exception as e:
+                        print(f"Error sending approval email: {str(e)}")
+                elif obj.status == 'rejected':
+                    obj.is_verified = False
+                    reason = obj.rejection_reason or ""
+                    try:
+                        teacher_name = obj.user.get_full_name() or obj.user.username
+                        html_message = f"""
+                        <html>
+                            <body>
+                                <h2>Teacher Profile Review</h2>
+                                <p>Dear {teacher_name},</p>
+                                <p>Thank you for submitting your teacher profile for verification. After review by our admin team, we are unable to approve your profile at this time.</p>
+                                <p><strong>Reason:</strong> {reason}</p>
+                                <p>You can update your profile and resubmit for review. Please feel free to contact support if you have any questions.</p>
+                                <p><a href="{frontend_domain}/teacher-settings" style="padding: 10px 20px; background-color: #C8962A; color: white; text-decoration: none; border-radius: 5px;">Update Profile</a></p>
+                                <p>Best regards,<br>Muallim Team</p>
+                            </body>
+                        </html>
+                        """
+                        send_mail(
+                            subject='Your Teacher Profile Review Status',
+                            message=f'Your teacher profile review status. Reason: {reason}',
+                            from_email=None,
+                            recipient_list=[obj.user.email],
+                            html_message=html_message,
+                            fail_silently=True,
+                        )
+                    except Exception as e:
+                        print(f"Error sending rejection email: {str(e)}")
+                        
+        super().save_model(request, obj, form, change)
+
+    def approve_teachers(self, request, queryset):
+        frontend_domain = os.environ.get('FRONTEND_DOMAIN', 'http://localhost:3000')
+        count = 0
+        for teacher in queryset:
+            teacher.status = 'approved'
+            teacher.verification_date = timezone.now()
+            teacher.save()
+            
+            # Send email
+            try:
+                teacher_name = teacher.user.get_full_name() or teacher.user.username
+                html_message = f"""
+                <html>
+                    <body>
+                        <h2>Congratulations! Your Teacher Profile is Approved</h2>
+                        <p>Dear {teacher_name},</p>
+                        <p>We're excited to let you know that your teacher profile has been approved and verified by our admin team.</p>
+                        <p>You can now:</p>
+                        <ul>
+                            <li>Appear in the teacher directory</li>
+                            <li>Accept student booking requests</li>
+                            <li>Start teaching on our platform</li>
+                        </ul>
+                        <p><a href="{frontend_domain}" style="padding: 10px 20px; background-color: #C8962A; color: white; text-decoration: none; border-radius: 5px;">Go to Dashboard</a></p>
+                        <p>Best regards,<br>Muallim Team</p>
+                    </body>
+                </html>
+                """
+                send_mail(
+                    subject='Your Teacher Profile Has Been Approved',
+                    message=f'Your teacher profile has been approved. Log in to your dashboard to get started.',
+                    from_email=None,
+                    recipient_list=[teacher.user.email],
+                    html_message=html_message,
+                    fail_silently=True,
+                )
+            except Exception as e:
+                print(f"Error sending approval email: {str(e)}")
+            count += 1
+            
+        self.message_user(request, f"Successfully approved {count} teacher(s) and sent confirmation emails.")
+    approve_teachers.short_description = "Approve selected teachers (with email notification)"
+
+    def reject_teachers(self, request, queryset):
+        # Check if the user confirmed the rejection
+        if 'post' in request.POST:
+            reason = request.POST.get('rejection_reason', '')
+            if not reason:
+                self.message_user(request, "Rejection reason is required.", level='ERROR')
+                return None
+            
+            frontend_domain = os.environ.get('FRONTEND_DOMAIN', 'http://localhost:3000')
+            count = 0
+            for teacher in queryset:
+                teacher.status = 'rejected'
+                teacher.rejection_reason = reason
+                teacher.save()
+                
+                # Send email
+                try:
+                    teacher_name = teacher.user.get_full_name() or teacher.user.username
+                    html_message = f"""
+                    <html>
+                        <body>
+                            <h2>Teacher Profile Review</h2>
+                            <p>Dear {teacher_name},</p>
+                            <p>Thank you for submitting your teacher profile for verification. After review by our admin team, we are unable to approve your profile at this time.</p>
+                            <p><strong>Reason:</strong> {reason}</p>
+                            <p>You can update your profile and resubmit for review. Please feel free to contact support if you have any questions.</p>
+                            <p><a href="{frontend_domain}/teacher-settings" style="padding: 10px 20px; background-color: #C8962A; color: white; text-decoration: none; border-radius: 5px;">Update Profile</a></p>
+                            <p>Best regards,<br>Muallim Team</p>
+                        </body>
+                    </html>
+                    """
+                    send_mail(
+                        subject='Your Teacher Profile Review Status',
+                        message=f'Your teacher profile review status. Reason: {reason}',
+                        from_email=None,
+                        recipient_list=[teacher.user.email],
+                        html_message=html_message,
+                        fail_silently=True,
+                    )
+                except Exception as e:
+                    print(f"Error sending rejection email: {str(e)}")
+                count += 1
+                
+            self.message_user(request, f"Successfully rejected {count} teacher(s) and sent notification emails.")
+            return None
+            
+        # If not POST, render the intermediate page
+        return render(request, 'admin/reject_reason.html', context={
+            'queryset': queryset,
+            'opts': self.model._meta,
+            'action_checkbox_name': admin.helpers.ACTION_CHECKBOX_NAME,
+        })
+    reject_teachers.short_description = "Reject selected teachers (with email notification)"
 
 
 # =====================
@@ -105,19 +277,58 @@ class TeacherAvailabilityAdmin(admin.ModelAdmin):
 # Booking Admin
 # =====================
 
+class BookingCategoryFilter(admin.SimpleListFilter):
+    title = 'Booking Type'
+    parameter_name = 'booking_category'
+
+    def lookups(self, request, model_admin):
+        return (
+            ('upcoming', 'Upcoming Slots'),
+            ('past', 'Past Slots'),
+            ('rejected', 'Rejected Slots'),
+            ('cancelled', 'Cancelled Slots'),
+        )
+
+    def queryset(self, request, queryset):
+        now = timezone.now()
+        if self.value() == 'upcoming':
+            return queryset.filter(scheduled_date__gte=now).exclude(status__in=['cancelled', 'rejected'])
+        if self.value() == 'past':
+            return queryset.filter(scheduled_date__lt=now)
+        if self.value() == 'rejected':
+            return queryset.filter(status='rejected')
+        if self.value() == 'cancelled':
+            return queryset.filter(status='cancelled')
+        return queryset
+
+
 @admin.register(Booking)
 class BookingAdmin(admin.ModelAdmin):
-    list_display = ('id', 'get_student', 'get_teacher', 'subject', 'status_badge', 'scheduled_date', 'amount')
-    list_filter = ('status', 'scheduled_date', 'created_at')
-    search_fields = ('student__username', 'teacher__user__username', 'subject')
-    readonly_fields = ('created_at', 'updated_at', 'completed_at')
+    list_display = ('id', 'get_student', 'get_teacher', 'subject', 'status_badge', 'get_payment_status', 'scheduled_date', 'amount')
+    list_filter = (BookingCategoryFilter, 'status', 'payment__payment_status', 'scheduled_date', 'created_at')
+    search_fields = (
+        'student__username', 'student__email', 'student__profile__phone',
+        'teacher__user__username', 'teacher__user__email', 'teacher__user__profile__phone',
+        'subject'
+    )
+    readonly_fields = ('created_at', 'updated_at', 'completed_at', 'student_contact', 'teacher_contact')
     fieldsets = (
         ('Participants', {'fields': ('student', 'teacher')}),
+        ('Contact Info', {'fields': ('student_contact', 'teacher_contact')}),
         ('Lesson Details', {'fields': ('subject', 'description', 'scheduled_date', 'duration_minutes')}),
         ('Meeting', {'fields': ('meeting_link',)}),
         ('Booking Info', {'fields': ('status', 'amount', 'notes')}),
         ('Timestamps', {'fields': ('created_at', 'updated_at', 'completed_at'), 'classes': ('collapse',)}),
     )
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related(
+            'student',
+            'student__profile',
+            'teacher__user',
+            'teacher__user__profile',
+            'payment'
+        )
 
     def get_student(self, obj):
         return obj.student.get_full_name() or obj.student.username
@@ -140,6 +351,43 @@ class BookingAdmin(admin.ModelAdmin):
             colors.get(obj.status, 'gray'), obj.get_status_display()
         )
     status_badge.short_description = 'Status'
+
+    def get_payment_status(self, obj):
+        payment = getattr(obj, 'payment', None)
+        if not payment:
+            return format_html('<span style="color: gray;">No Payment</span>')
+        colors = {
+            'pending': 'orange',
+            'completed': 'green',
+            'failed': 'red',
+            'refunded': 'blue',
+        }
+        status = payment.payment_status
+        return format_html(
+            '<span style="padding: 3px 10px; background-color: {}; color: white; border-radius: 3px;">{}</span>',
+            colors.get(status, 'gray'), payment.get_payment_status_display()
+        )
+    get_payment_status.short_description = 'Payment Status'
+
+    def student_contact(self, obj):
+        student_user = obj.student
+        profile = getattr(student_user, 'profile', None)
+        phone = profile.phone if profile else 'N/A'
+        return format_html(
+            '<strong>Email:</strong> {}<br/><strong>Phone:</strong> {}',
+            student_user.email or 'N/A', phone or 'N/A'
+        )
+    student_contact.short_description = 'Student Contact Info'
+
+    def teacher_contact(self, obj):
+        teacher_user = obj.teacher.user
+        profile = getattr(teacher_user, 'profile', None)
+        phone = profile.phone if profile else 'N/A'
+        return format_html(
+            '<strong>Email:</strong> {}<br/><strong>Phone:</strong> {}',
+            teacher_user.email or 'N/A', phone or 'N/A'
+        )
+    teacher_contact.short_description = 'Teacher Contact Info'
 
 
 # =====================
@@ -254,62 +502,6 @@ class PaymentAdmin(admin.ModelAdmin):
     payment_status_badge.short_description = 'Status'
 
 
-# =====================
-# Wallet Admin
-# =====================
-
-@admin.register(Wallet)
-class WalletAdmin(admin.ModelAdmin):
-    list_display = ('get_user', 'balance_display', 'created_at')
-    search_fields = ('user__username', 'user__email')
-    readonly_fields = ('created_at', 'updated_at')
-    fieldsets = (
-        ('User', {'fields': ('user',)}),
-        ('Balance', {'fields': ('balance',)}),
-        ('Timestamps', {'fields': ('created_at', 'updated_at'), 'classes': ('collapse',)}),
-    )
-
-    def get_user(self, obj):
-        return obj.user.get_full_name() or obj.user.username
-    get_user.short_description = 'User'
-
-    def balance_display(self, obj):
-        color = 'green' if obj.balance > 0 else 'red'
-        return format_html(
-            '<span style="color: {}; font-weight: bold;">${}</span>',
-            color, obj.balance
-        )
-    balance_display.short_description = 'Balance'
-
-
-# =====================
-# Wallet Transaction Admin
-# =====================
-
-@admin.register(WalletTransaction)
-class WalletTransactionAdmin(admin.ModelAdmin):
-    list_display = ('id', 'get_user', 'transaction_type_badge', 'amount', 'description', 'created_at')
-    list_filter = ('transaction_type', 'created_at')
-    search_fields = ('wallet__user__username', 'description', 'reference')
-    readonly_fields = ('created_at',)
-    fieldsets = (
-        ('Wallet', {'fields': ('wallet',)}),
-        ('Transaction', {'fields': ('amount', 'transaction_type', 'description', 'reference')}),
-        ('Timestamps', {'fields': ('created_at',), 'classes': ('collapse',)}),
-    )
-
-    def get_user(self, obj):
-        return obj.wallet.user.get_full_name() or obj.wallet.user.username
-    get_user.short_description = 'User'
-
-    def transaction_type_badge(self, obj):
-        color = 'green' if obj.transaction_type == 'credit' else 'red'
-        return format_html(
-            '<span style="padding: 3px 10px; background-color: {}; color: white; border-radius: 3px;">{}</span>',
-            color, obj.get_transaction_type_display()
-        )
-    transaction_type_badge.short_description = 'Type'
-
 
 # =====================
 # Dispute Admin
@@ -346,34 +538,4 @@ class DisputeAdmin(admin.ModelAdmin):
     status_badge.short_description = 'Status'
 
 
-# =====================
-# Admin Request Admin
-# =====================
 
-@admin.register(AdminRequest)
-class AdminRequestAdmin(admin.ModelAdmin):
-    list_display = ('id', 'request_type', 'title', 'get_user', 'status_badge', 'created_at')
-    list_filter = ('request_type', 'status', 'created_at')
-    search_fields = ('title', 'user__username', 'description')
-    readonly_fields = ('created_at', 'reviewed_at')
-    fieldsets = (
-        ('Request', {'fields': ('user', 'request_type', 'title', 'description')}),
-        ('Review', {'fields': ('status', 'admin_notes')}),
-        ('Timestamps', {'fields': ('created_at', 'reviewed_at'), 'classes': ('collapse',)}),
-    )
-
-    def get_user(self, obj):
-        return obj.user.get_full_name() or obj.user.username
-    get_user.short_description = 'User'
-
-    def status_badge(self, obj):
-        colors = {
-            'pending': 'orange',
-            'approved': 'green',
-            'rejected': 'red',
-        }
-        return format_html(
-            '<span style="padding: 3px 10px; background-color: {}; color: white; border-radius: 3px;">{}</span>',
-            colors.get(obj.status, 'gray'), obj.get_status_display()
-        )
-    status_badge.short_description = 'Status'

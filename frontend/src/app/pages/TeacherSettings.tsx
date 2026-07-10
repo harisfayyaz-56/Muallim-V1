@@ -12,7 +12,20 @@ const DAYS = DAYS_SHORT;
 
 const INITIAL_AVAILABILITY: Record<string, string[]> = { ...EMPTY_GRID };
 
-const SKILL_SUGGESTIONS = ['Mathematics', 'Physics', 'Chemistry', 'Biology', 'English', 'Arabic', 'Programming', 'Python', 'JavaScript', 'React', 'Business', 'Finance', 'IELTS', 'SAT', 'IGCSE', 'A-Level', 'IB', 'Guitar', 'Piano', 'Quran'];
+const ACADEMIA_SUGGESTIONS = [
+  'Mathematics', 'Physics', 'Chemistry', 'Biology', 
+  'English', 'Arabic', 'Quran', 'Programming', 
+  'Python', 'JavaScript', 'React', 'Business', 
+  'Finance', 'IELTS', 'SAT', 'IGCSE', 'A-Level', 'IB'
+];
+
+const OTHER_SUGGESTIONS = [
+  'Guitar', 'Piano', 'Violin', 'Singing',
+  'Football', 'Basketball', 'Tennis', 'Swimming',
+  'Painting', 'Drawing', 'Chess', 'Cooking', 
+  'Photography', 'Yoga'
+];
+
 
 export function TeacherSettings() {
   const navigate = useNavigate();
@@ -422,39 +435,112 @@ export function TeacherSettings() {
                         onClick={() => setIsSkillsOpen(!isSkillsOpen)}
                         className="w-full flex items-center justify-between px-4 py-2.5 rounded-xl border border-[rgba(13,27,42,0.15)] bg-white text-sm text-[#0D1B2A] hover:border-[#C8962A] transition-colors"
                       >
-                        <span className="text-[#9CA3AF]">Select skills...</span>
+                        <span className="text-[#9CA3AF]">Select skills from categories...</span>
                         <ChevronDown className="w-4 h-4 text-[#9CA3AF]" />
                       </button>
                       
                       {isSkillsOpen && (
                         <>
                           <div className="fixed inset-0 z-10" onClick={() => setIsSkillsOpen(false)} />
-                          <div className="absolute left-0 right-0 mt-1 max-h-60 overflow-y-auto rounded-xl border border-[rgba(13,27,42,0.08)] bg-white shadow-xl z-20 py-1.5">
-                            {SKILL_SUGGESTIONS.map(s => {
-                              const alreadyAdded = skills.includes(s);
-                              return (
-                                <button
-                                  key={s}
-                                  type="button"
-                                  onClick={() => {
-                                    if (alreadyAdded) {
-                                      setSkills(skills.filter(x => x !== s));
-                                    } else {
-                                      setSkills([...skills, s]);
-                                    }
-                                  }}
-                                  className={`w-full text-left px-4 py-2 text-sm transition-colors flex items-center justify-between ${
-                                    alreadyAdded ? 'bg-[#F8F6F1] text-[#C8962A] font-semibold' : 'text-[#0D1B2A] hover:bg-[#F8F6F1]'
-                                  }`}
-                                >
-                                  <span>{s}</span>
-                                  {alreadyAdded && <Check className="w-4 h-4 text-[#C8962A]" />}
-                                </button>
-                              );
-                            })}
+                          <div className="absolute left-0 right-0 mt-1 rounded-xl border border-[rgba(13,27,42,0.08)] bg-white shadow-xl z-20 py-3 w-full md:w-[600px] flex flex-col">
+                            {/* Two Columns Grid */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 px-4 pb-3">
+                              {/* Academia Column */}
+                              <div>
+                                <h4 className="text-xs font-bold text-[#0D1B2A] mb-2 uppercase tracking-wider border-b pb-1 border-[rgba(13,27,42,0.08)]">Academia</h4>
+                                <div className="space-y-1 max-h-60 overflow-y-auto pr-1 pb-4">
+                                  {ACADEMIA_SUGGESTIONS.map(s => {
+                                    const alreadyAdded = skills.includes(s);
+                                    return (
+                                      <button
+                                        key={s}
+                                        type="button"
+                                        onClick={() => {
+                                          if (alreadyAdded) {
+                                            setSkills(skills.filter(x => x !== s));
+                                          } else {
+                                            setSkills([...skills, s]);
+                                          }
+                                        }}
+                                        className={`w-full text-left px-3 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between ${
+                                          alreadyAdded ? 'bg-[#F8F6F1] text-[#C8962A] font-semibold' : 'text-[#0D1B2A] hover:bg-[#F8F6F1]'
+                                        }`}
+                                      >
+                                        <span>{s}</span>
+                                        {alreadyAdded && <Check className="w-3.5 h-3.5 text-[#C8962A]" />}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              {/* Other Activities Column */}
+                              <div>
+                                <h4 className="text-xs font-bold text-[#0D1B2A] mb-2 uppercase tracking-wider border-b pb-1 border-[rgba(13,27,42,0.08)]">Other Activities</h4>
+                                <div className="space-y-1 max-h-60 overflow-y-auto pr-1 pb-4">
+                                  {OTHER_SUGGESTIONS.map(s => {
+                                    const alreadyAdded = skills.includes(s);
+                                    return (
+                                      <button
+                                        key={s}
+                                        type="button"
+                                        onClick={() => {
+                                          if (alreadyAdded) {
+                                            setSkills(skills.filter(x => x !== s));
+                                          } else {
+                                            setSkills([...skills, s]);
+                                          }
+                                        }}
+                                        className={`w-full text-left px-3 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between ${
+                                          alreadyAdded ? 'bg-[#F8F6F1] text-[#C8962A] font-semibold' : 'text-[#0D1B2A] hover:bg-[#F8F6F1]'
+                                        }`}
+                                      >
+                                        <span>{s}</span>
+                                        {alreadyAdded && <Check className="w-3.5 h-3.5 text-[#C8962A]" />}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
                           </div>
                         </>
                       )}
+                    </div>
+
+                    {/* Dedicated Other Section (Custom Input) */}
+                    <div className="mt-4 pt-4 border-t border-[rgba(13,27,42,0.06)]">
+                      <label className="block text-xs font-semibold text-[#0D1B2A] mb-1.5">Other Skills (Type manually):</label>
+                      <div className="flex gap-2 max-w-md">
+                        <input
+                          type="text"
+                          placeholder="e.g. Calligraphy, Chess, Yoga, IELTS..."
+                          value={newSkill}
+                          onChange={e => setNewSkill(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              if (newSkill.trim() && !skills.includes(newSkill.trim())) {
+                                setSkills([...skills, newSkill.trim()]);
+                                setNewSkill('');
+                              }
+                            }
+                          }}
+                          className="flex-1 px-3 py-2 rounded-xl border border-[rgba(13,27,42,0.15)] text-xs bg-white text-[#0D1B2A] focus:outline-none focus:border-[#C8962A] transition-colors"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (newSkill.trim() && !skills.includes(newSkill.trim())) {
+                              setSkills([...skills, newSkill.trim()]);
+                              setNewSkill('');
+                            }
+                          }}
+                          className="px-4 py-2 bg-[#0D1B2A] text-white text-xs font-semibold rounded-xl hover:bg-[#1a2d45] transition-colors"
+                        >
+                          Add
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -676,28 +762,22 @@ export function TeacherSettings() {
 
                     {(() => {
                       const daySlots = availability[selectedSettingsDay] || [];
-                      const filteredSlots = daySlots.filter(s => getSlotDuration(s) === sessionDuration);
 
-                      if (filteredSlots.length === 0) {
+                      if (daySlots.length === 0) {
                         return (
                           <div className="flex flex-col items-center justify-center py-10 border border-dashed border-[rgba(13,27,42,0.12)] rounded-2xl text-[#9CA3AF]">
-                            <p className="text-xs">No {sessionDuration}min slots defined for this day</p>
+                            <p className="text-xs">No slots defined for this day</p>
                           </div>
                         );
                       }
 
                       return (
                         <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-                          {filteredSlots.map((slot: any, idx: number) => {
+                          {daySlots.map((slot: any, idx: number) => {
                             const isString = typeof slot === 'string';
                             const start = isString ? slot : slot.start;
                             const end = isString ? getEndTime(slot, sessionDuration) : slot.end;
-                            const [sh, sm] = start.split(':').map(Number);
-                            const [eh, em] = end.split(':').map(Number);
-                            let diff = (eh * 60 + em) - (sh * 60 + sm);
-                            if (diff < 0) {
-                              diff += 24 * 60;
-                            }
+                            const diff = getSlotDuration(slot);
 
                              return (
                               <div
