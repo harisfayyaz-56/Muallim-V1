@@ -43,6 +43,11 @@ export default defineConfig({
         target: proxyTarget,
         changeOrigin: true,
       },
+      '/ws': {
+        target: isDocker ? 'ws://backend:8000' : 'ws://localhost:8000',
+        ws: true,
+        changeOrigin: true,
+      },
     },
   },
 
