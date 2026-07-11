@@ -770,6 +770,26 @@
 						}
 					},
 					"response": []
+				},
+				{
+					"name": "Get Teacher Categories",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/teacher/categories/",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"teacher",
+								"categories",
+								""
+							]
+						}
+					},
+					"response": []
 				}
 			]
 		},
