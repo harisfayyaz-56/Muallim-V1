@@ -270,7 +270,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         from .models import Teacher
-        if self.action in ['list', 'retrieve']:
+        if self.action in ['list', 'retrieve', 'categories', 'availability', 'slots']:
             if self.request.user.is_authenticated and (self.request.user.is_staff or self.request.user.is_superuser):
                 qs = Teacher.objects.all()
             else:
@@ -279,6 +279,9 @@ class TeacherViewSet(viewsets.ModelViewSet):
             if self.action == 'list' and self.request.user.is_authenticated:
                 qs = qs.exclude(user=self.request.user)
             return qs
+
+        if not self.request.user.is_authenticated:
+            return Teacher.objects.none()
         return Teacher.objects.filter(user=self.request.user)
 
     def get_object(self):
