@@ -362,11 +362,12 @@ export function TeacherProfilePage() {
           </div>
 
           {/* Stats */}
-          <div className="grid grid-cols-3 sm:grid-cols-3 gap-4 mt-6">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6">
             {[
               { value: teacher.studentsCount, label: 'Students' },
               { value: teacher.sessionsCount, label: 'Sessions Taught' },
               { value: `${teacher.reviewsCount}`, label: 'Reviews' },
+              { value: `${teacher.reputationScore}%`, label: 'Reputation Score' },
             ].map(s => (
               <div key={s.label} className="bg-white rounded-xl p-4 border border-[rgba(13,27,42,0.06)]">
                 <div style={{ fontFamily: 'Fraunces, serif', fontWeight: 700, fontSize: '1.5rem', color: '#0D1B2A' }}>
