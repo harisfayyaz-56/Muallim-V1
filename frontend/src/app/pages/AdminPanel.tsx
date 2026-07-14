@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import { CheckCircle, XCircle, Clock, Users, BookOpen, DollarSign, AlertTriangle, Eye, Loader2, AlertCircle, ShieldBan, ShieldCheck, Mail, MailX, LogOut } from 'lucide-react';
 import { getTeacherApplications, approveTeacher, rejectTeacher, getAdminUsers, suspendUser, unsuspendUser, getProfile } from '../../api/profile';
 import { useAuth } from '../context/AuthContext';
-import { getMyBookings } from '../../api/availability';
+import { getMyBookings, adminOverrideNoShow, adminToggleDispute } from '../../api/availability';
 import defaultAvatar from '@/assets/def_avatar.avif';
 import { Calendar } from 'lucide-react';
 
@@ -103,6 +103,35 @@ export function AdminPanel() {
       if (suspended) await unsuspendUser(token, userId); else await suspendUser(token, userId);
       setUsers(prev => prev.map(u => u.id === userId ? { ...u, is_suspended: !suspended } : u));
     } catch (err: any) { alert(err.message || 'Failed'); }
+  };
+
+  const handleToggleDispute = async (bookingId: number) => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await adminToggleDispute(token, bookingId);
+      const b = await getMyBookings(token);
+      setBookings(b);
+      alert('Dispute status toggled successfully.');
+    } catch (err: any) {
+      alert(err.message || 'Failed to toggle dispute.');
+    }
+  };
+
+  const handleOverrideNoShow = async (bookingId: number) => {
+    if (!window.confirm('Are you sure you want to override this student no-show outcome? This will refund the student and zero out the teacher payout.')) {
+      return;
+    }
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await adminOverrideNoShow(token, bookingId);
+      const b = await getMyBookings(token);
+      setBookings(b);
+      alert('Student no-show outcome overridden successfully.');
+    } catch (err: any) {
+      alert(err.message || 'Failed to override no-show.');
+    }
   };
   const handleLogout = async () => {
     await logout();
@@ -310,6 +339,7 @@ export function AdminPanel() {
                         <th className="px-5 py-3">Amount</th>
                         <th className="px-5 py-3">Payment</th>
                         <th className="px-5 py-3">Status</th>
+                        <th className="px-5 py-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[rgba(13,27,42,0.04)] font-sans">
@@ -400,6 +430,38 @@ export function AdminPanel() {
                               >
                                 {b.status}
                               </span>
+                              {b.is_disputed && (
+                                <span className="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-red-600 text-white animate-pulse">
+                                  Disputed
+                                </span>
+                              )}
+                              {b.no_show_by && (
+                                <span className="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500 text-white">
+                                  No-Show: {b.no_show_by}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-5 py-4 text-right">
+                              <div className="flex gap-1 justify-end flex-wrap">
+                                <button
+                                  onClick={() => handleToggleDispute(Number(b.id))}
+                                  className={`px-2.5 py-1 rounded text-[10px] font-bold transition ${
+                                    b.is_disputed
+                                      ? 'bg-red-600 text-white hover:bg-red-700'
+                                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200 border border-gray-200'
+                                  }`}
+                                >
+                                  {b.is_disputed ? 'Flagged (Disputed)' : 'Flag Dispute'}
+                                </button>
+                                {b.status === 'completed' && b.no_show_by === 'student' && (
+                                  <button
+                                    onClick={() => handleOverrideNoShow(Number(b.id))}
+                                    className="px-2.5 py-1 rounded bg-amber-600 text-white hover:bg-amber-700 text-[10px] font-bold transition"
+                                  >
+                                    Override No-Show
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         ))
