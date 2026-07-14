@@ -4,7 +4,7 @@ import { Calendar, MessageSquare, BookOpen, Clock, Star, ExternalLink, ArrowRigh
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { getProfile } from '../../api/profile';
-import { getMyBookings, startSession, endSession, payExtraFee, cancelBooking } from '../../api/availability';
+import { getMyBookings, startSession, endSession, payExtraFee, cancelBooking, reportTeacherNoShow } from '../../api/availability';
 import { getThreads } from '../../api/chat';
 import { submitReview } from '../../api/reviews';
 import defaultAvatar from '@/assets/def_avatar.avif';
@@ -199,6 +199,21 @@ export function StudentDashboard() {
       alert('Booking cancelled successfully.');
     } catch (err: any) {
       alert(err.message || 'Failed to cancel booking.');
+    }
+  };
+
+  const handleReportTeacherNoShow = async (bookingId: number) => {
+    if (!window.confirm('Are you sure you want to report a teacher no-show? This will mark the booking as no-show by teacher, refund your payment, and penalize the teacher.')) {
+      return;
+    }
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await reportTeacherNoShow(token, bookingId);
+      setTriggerReload(prev => prev + 1);
+      alert('Teacher no-show reported successfully. Your payment has been fully refunded.');
+    } catch (err: any) {
+      alert(err.message || 'Failed to report teacher no-show.');
     }
   };
 
@@ -486,6 +501,14 @@ export function StudentDashboard() {
                                 >
                                   <XCircle className="w-3.5 h-3.5" /> Cancel Booking
                                 </button>
+                                {['approved', 'confirmed'].includes(session.realStatus) && (
+                                  <button
+                                    onClick={() => handleReportTeacherNoShow(Number(session.id))}
+                                    className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-600 rounded-lg text-xs font-semibold shadow-sm transition-colors flex items-center gap-1 border border-amber-200"
+                                  >
+                                    <Shield className="w-3.5 h-3.5" /> Report Tutor No-Show
+                                  </button>
+                                )}
                               </div>
                             )}
 
