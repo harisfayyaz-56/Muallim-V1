@@ -26,7 +26,8 @@ class BookingSerializer(serializers.ModelSerializer):
             'payment_status', 'payment_method', 'payment_transaction_id', 'tutoring_mode', 'student_address',
             'session_start_tutor', 'session_start_student', 'session_started_at',
             'session_end_tutor', 'session_end_student', 'session_ended_at',
-            'extra_amount', 'extra_payment_status', 'cancellation_fee', 'refund_amount', 'payout_status', 'is_reviewed'
+            'extra_amount', 'extra_payment_status', 'cancellation_fee', 'refund_amount', 'payout_status', 'is_reviewed',
+            'is_disputed', 'no_show_by'
         ]
         read_only_fields = [
             'id', 'student', 'status', 'teacher_id_read', 'teacher_name', 'teacher_avatar',

@@ -66,6 +66,13 @@ class Booking(models.Model):
         default='pending',
         help_text="Payout status to teacher"
     )
+    is_disputed = models.BooleanField(default=False, help_text="Flags booking as disputed. Blocks automatic payout.")
+    no_show_by = models.CharField(
+        max_length=10,
+        choices=(('student', 'Student'), ('teacher', 'Teacher')),
+        blank=True,
+        null=True
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
