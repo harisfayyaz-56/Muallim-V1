@@ -233,3 +233,51 @@ export const completeBooking = async (token: string, bookingId: number): Promise
   return response.json();
 };
 
+export const reportTeacherNoShow = async (token: string, bookingId: number): Promise<any> => {
+  const response = await fetch(`${API_BASE}/bookings/${bookingId}/report_teacher_no_show/`, {
+    method: 'POST',
+    headers: authHeaders(token),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to report teacher no-show');
+  }
+  return response.json();
+};
+
+export const reportStudentNoShow = async (token: string, bookingId: number): Promise<any> => {
+  const response = await fetch(`${API_BASE}/bookings/${bookingId}/report_student_no_show/`, {
+    method: 'POST',
+    headers: authHeaders(token),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to report student no-show');
+  }
+  return response.json();
+};
+
+export const adminOverrideNoShow = async (token: string, bookingId: number): Promise<any> => {
+  const response = await fetch(`${API_BASE}/bookings/${bookingId}/admin_override_no_show/`, {
+    method: 'POST',
+    headers: authHeaders(token),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to override no-show');
+  }
+  return response.json();
+};
+
+export const adminToggleDispute = async (token: string, bookingId: number): Promise<any> => {
+  const response = await fetch(`${API_BASE}/bookings/${bookingId}/admin_toggle_dispute/`, {
+    method: 'POST',
+    headers: authHeaders(token),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to toggle dispute flag');
+  }
+  return response.json();
+};
+
