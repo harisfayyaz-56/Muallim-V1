@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Calendar, DollarSign, Users, Clock, Star, Settings, ExternalLink, CheckCircle, AlertCircle, TrendingUp, ArrowRight, XCircle, X } from 'lucide-react';
+import { Calendar, DollarSign, Users, Clock, Star, Settings, ExternalLink, CheckCircle, AlertCircle, TrendingUp, ArrowRight, XCircle, X, Shield } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { getProfile, getTeacherProfile } from '../../api/profile';
-import { getMyAvailability, getMyBookings, approveBooking, rejectBooking, startSession, endSession, cancelBooking, completeBooking } from '../../api/availability';
+import { getMyAvailability, getMyBookings, approveBooking, rejectBooking, startSession, endSession, cancelBooking, completeBooking, reportStudentNoShow } from '../../api/availability';
 import defaultAvatar from '@/assets/def_avatar.avif';
 import { DAYS_SHORT, TIME_SLOTS, EMPTY_GRID, countWeeklySlots } from '../utils/availability';
 import { getTimezoneAbbr, formatSlotTime, DEFAULT_TIMEZONE } from '../../utils/preferences';
@@ -26,6 +26,7 @@ export function TeacherDashboard() {
   const [earningsThisMonth, setEarningsThisMonth] = useState(0);
   const [studentCount, setStudentCount] = useState(0);
   const [selectedSession, setSelectedSession] = useState<any | null>(null);
+  const [reputationScore, setReputationScore] = useState(100);
 
   const fetchBookings = async (token: string, tz: string) => {
     try {
@@ -187,6 +188,21 @@ export function TeacherDashboard() {
     }
   };
 
+  const handleReportStudentNoShow = async (bookingId: number) => {
+    if (!window.confirm('Are you sure you want to report a student no-show? This will mark the booking as no-show by student and release the payout to you.')) {
+      return;
+    }
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await reportStudentNoShow(token, bookingId);
+      await fetchBookings(token, teacherTimezone);
+      alert('Student no-show reported successfully.');
+    } catch (err: any) {
+      alert(err.message || 'Failed to report student no-show.');
+    }
+  };
+
   useEffect(() => {
     const token = localStorage.getItem('muallim_access_token');
     if (!token) return;
@@ -211,6 +227,7 @@ export function TeacherDashboard() {
         const tProfile = await getTeacherProfile(token);
         if (tProfile) {
           setProfileStatus(tProfile.status || 'pending');
+          setReputationScore(tProfile.reputation_score !== undefined ? tProfile.reputation_score : 100);
         } else {
           navigate('/settings/teacher');
           return;
@@ -311,12 +328,13 @@ export function TeacherDashboard() {
           {activeTab === 'overview' && (
             <div className="space-y-6">
               {/* Stats */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
                 {[
                   { icon: DollarSign, label: 'Earnings', value: `AED ${earningsThisMonth}`, sub: 'All-time earnings', color: '#C8962A' },
                   { icon: Users, label: 'Active Students', value: String(studentCount), sub: 'Unique students', color: '#0D1B2A' },
                   { icon: Calendar, label: 'Upcoming Sessions', value: String(upcomingSessions.length), sub: upcomingSessions.length > 0 ? `Next: ${upcomingSessions[0].date}` : 'No upcoming sessions', color: '#C8962A' },
                   { icon: Star, label: 'Rating', value: '5.0', sub: 'Based on your sessions', color: '#0D1B2A' },
+                  { icon: Shield, label: 'Reputation Score', value: `${reputationScore}%`, sub: 'Keep it high to attract students', color: '#C8962A' },
                 ].map(stat => (
                   <div key={stat.label} className="bg-white rounded-2xl p-5 border border-[rgba(13,27,42,0.06)]">
                     <div className="flex items-center gap-3 mb-3">
@@ -974,6 +992,12 @@ export function TeacherDashboard() {
                         </button>
                       )
                     ) : null}
+                    <button
+                      onClick={() => handleReportStudentNoShow(Number(selectedSession.id))}
+                      className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-colors"
+                    >
+                      Report Student No-Show
+                    </button>
                     <button
                       onClick={() => handleCompleteBooking(Number(selectedSession.id))}
                       className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors"
