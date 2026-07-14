@@ -81,6 +81,11 @@ class Teacher(models.Model):
     rejection_reason = models.TextField(blank=True, null=True)
     verification_date = models.DateTimeField(blank=True, null=True)
     rating = models.FloatField(default=0, validators=[MinValueValidator(0), MaxValueValidator(5)])
+    reputation_score = models.IntegerField(
+        default=100,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        help_text="Teacher reputation score out of 100"
+    )
     total_reviews = models.IntegerField(default=0)
     students_count = models.IntegerField(default=0)
     lessons_completed = models.IntegerField(default=0)

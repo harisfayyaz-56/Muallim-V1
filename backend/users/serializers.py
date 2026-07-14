@@ -68,12 +68,12 @@ class TeacherSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'user', 'bio', 'headline', 'categories', 'tags', 'qualifications', 'hourly_rate',
             'experience_level', 'subjects', 'languages', 'is_verified', 'session_duration',
-            'status', 'rejection_reason', 'rating', 'total_reviews', 'students_count',
+            'status', 'rejection_reason', 'rating', 'reputation_score', 'total_reviews', 'students_count',
             'lessons_completed', 'created_at', 'updated_at',
             'name', 'email', 'avatar', 'location'
         ]
         read_only_fields = [
-            'id', 'is_verified', 'status', 'rejection_reason', 'rating', 'total_reviews',
+            'id', 'is_verified', 'status', 'rejection_reason', 'rating', 'reputation_score', 'total_reviews',
             'students_count', 'lessons_completed', 'created_at', 'updated_at',
             'name', 'email', 'avatar', 'location'
         ]
