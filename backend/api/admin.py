@@ -304,22 +304,116 @@ class BookingCategoryFilter(admin.SimpleListFilter):
 
 @admin.register(Booking)
 class BookingAdmin(admin.ModelAdmin):
-    list_display = ('id', 'get_student', 'get_teacher', 'subject', 'status_badge', 'get_payment_status', 'scheduled_date', 'amount')
+    list_display = ('id', 'get_student', 'get_teacher', 'subject', 'status_badge', 'meeting_link_status', 'get_payment_status', 'scheduled_date', 'amount')
     list_filter = (BookingCategoryFilter, 'status', 'payment__payment_status', 'scheduled_date', 'created_at')
     search_fields = (
         'student__username', 'student__email', 'student__profile__phone',
         'teacher__user__username', 'teacher__user__email', 'teacher__user__profile__phone',
         'subject'
     )
-    readonly_fields = ('created_at', 'updated_at', 'completed_at', 'student_contact', 'teacher_contact')
+    readonly_fields = ('created_at', 'updated_at', 'completed_at', 'student_contact', 'teacher_contact', 'meeting_link_status')
     fieldsets = (
         ('Participants', {'fields': ('student', 'teacher')}),
         ('Contact Info', {'fields': ('student_contact', 'teacher_contact')}),
         ('Lesson Details', {'fields': ('subject', 'description', 'scheduled_date', 'duration_minutes')}),
-        ('Meeting', {'fields': ('meeting_link',)}),
+        ('Meeting', {'fields': ('meeting_link', 'meeting_link_status')}),
         ('Booking Info', {'fields': ('status', 'amount', 'notes')}),
+        ('Reminders', {'fields': ('reminder_24h_sent', 'reminder_1h_sent')}),
         ('Timestamps', {'fields': ('created_at', 'updated_at', 'completed_at'), 'classes': ('collapse',)}),
     )
+    actions = ['retry_meeting_link_generation']
+
+    def meeting_link_status(self, obj):
+        if obj.tutoring_mode == 'in_person':
+            return format_html('<span style="color: #666;">⚪ In-Person</span>')
+        if obj.meeting_link:
+            if "jit.si" in obj.meeting_link:
+                return format_html('<span style="color: red; font-weight: bold;">🔴 Jitsi Fallback / Needs Retry</span>')
+            return format_html('<span style="color: green; font-weight: bold;">🟢 Active (Google Meet)</span>')
+        if obj.status == 'approved':
+            return format_html('<span style="color: red; font-weight: bold;">🔴 Failed / Needs Retry</span>')
+        return format_html('<span style="color: orange;">🟡 Pending Approval</span>')
+    meeting_link_status.short_description = 'Meeting Link Status'
+
+    def retry_meeting_link_generation(self, request, queryset):
+        from bookings.utils import generate_meeting_link_for_booking
+        from django.core.mail import send_mail
+        from django.conf import settings
+        from django.db.models import Q
+        
+        targets = queryset.filter(tutoring_mode='remote', status='approved').filter(
+            Q(meeting_link__isnull=True) | Q(meeting_link='') | Q(meeting_link__icontains='jit.si')
+        )
+        
+        success_count = 0
+        fail_count = 0
+        
+        for booking in targets:
+            meeting_link, success = generate_meeting_link_for_booking(booking)
+            if success:
+                booking.meeting_link = meeting_link
+                booking.save()
+                success_count += 1
+                
+                # Send success email to student and teacher
+                student_email = booking.student.email
+                teacher_email = booking.teacher.user.email
+                student_name = booking.student.get_full_name() or booking.student.username
+                teacher_name = booking.teacher.user.get_full_name() or booking.teacher.user.username
+                date_str = booking.scheduled_date.strftime('%Y-%m-%d %H:%M UTC')
+                
+                subject = f"Muallim Booking Confirmed: {booking.subject}"
+                html_message = f"""
+                <html>
+                    <body>
+                        <h2>Your Muallim Session Meeting Link has been Generated!</h2>
+                        <p>Hello,</p>
+                        <p>The online meeting link for your upcoming tutoring session has been successfully generated.</p>
+                        <h3>Session Details:</h3>
+                        <ul>
+                            <li><strong>Subject:</strong> {booking.subject}</li>
+                            <li><strong>Teacher:</strong> {teacher_name}</li>
+                            <li><strong>Student:</strong> {student_name}</li>
+                            <li><strong>Scheduled Date & Time:</strong> {date_str}</li>
+                            <li><strong>Duration:</strong> {booking.duration_minutes} minutes</li>
+                            <li><strong>Meeting Link (Google Meet):</strong> <a href="{booking.meeting_link}">{booking.meeting_link}</a></li>
+                        </ul>
+                        <p>Click the link above at the scheduled time to join your session.</p>
+                        <p>Best regards,<br/>The Muallim Team</p>
+                    </body>
+                </html>
+                """
+                text_message = f"Your Muallim session ({booking.subject}) on {date_str} has been confirmed. Join your Google Meet session here: {booking.meeting_link}"
+                
+                recipients = []
+                if student_email:
+                    recipients.append(student_email)
+                if teacher_email:
+                    recipients.append(teacher_email)
+                    
+                if recipients:
+                    try:
+                        send_mail(
+                            subject=subject,
+                            message=text_message,
+                            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@muallim.com'),
+                            recipient_list=recipients,
+                            html_message=html_message,
+                            fail_silently=True
+                        )
+                    except Exception as mail_err:
+                        print(f"[Retry Email] Failed to send email for booking {booking.id}: {mail_err}")
+            else:
+                fail_count += 1
+                
+        if success_count > 0:
+            self.message_user(request, f"Successfully generated meeting links for {success_count} booking(s).", level='SUCCESS')
+        if fail_count > 0:
+            self.message_user(request, f"Failed to generate meeting links for {fail_count} booking(s). Check credentials/API limits.", level='ERROR')
+        if success_count == 0 and fail_count == 0:
+            self.message_user(request, "No approved remote bookings missing meeting links were selected.", level='WARNING')
+            
+    retry_meeting_link_generation.short_description = "Retry generating Google Meet link for selected bookings"
 
     def get_queryset(self, request):
         return super().get_queryset(request).select_related(
