@@ -240,10 +240,24 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             return Response({'detail': f'Cannot cancel booking with status: {booking.status}'}, status=status.HTTP_400_BAD_REQUEST)
         
         from decimal import Decimal
+        from django.conf import settings
+        
+        # Calculate lead time before scheduled session
+        time_diff = booking.scheduled_date - timezone.now()
+        is_before_24h = time_diff.total_seconds() > 24 * 3600
+        
         if user == booking.student:
-            booking.cancellation_fee = booking.amount * Decimal('0.25')
-            booking.refund_amount = booking.amount - booking.cancellation_fee
+            if is_before_24h:
+                # Full refund
+                booking.cancellation_fee = Decimal('0.00')
+                booking.refund_amount = booking.amount
+            else:
+                # Cancellation fee applies
+                fee_percent = getattr(settings, 'STUDENT_CANCEL_FEE_PERCENT', 25)
+                booking.cancellation_fee = booking.amount * Decimal(str(fee_percent)) / Decimal('100.00')
+                booking.refund_amount = booking.amount - booking.cancellation_fee
         else:
+            # Teacher cancels: always full refund to student
             booking.cancellation_fee = Decimal('0.00')
             booking.refund_amount = booking.amount
             
@@ -252,7 +266,15 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
         
         if hasattr(booking, 'payment'):
             payment = booking.payment
-            payment.payment_status = 'refunded_mock'
+            if user == booking.student and not is_before_24h:
+                # Payment is released to teacher (cancellation fee portion)
+                payment.payment_status = 'released_mock'
+                payment.amount = booking.cancellation_fee
+                payment.commission = booking.cancellation_fee * Decimal('0.12')
+                payment.teacher_earns = booking.cancellation_fee - payment.commission
+            else:
+                # Full refund to student
+                payment.payment_status = 'refunded_mock'
             payment.save()
             
         return Response(BookingSerializer(booking, context={'request': request}).data)
@@ -336,6 +358,9 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
         if booking.teacher.user != user:
             return Response({'detail': 'Only the assigned teacher can mark this session as completed.'}, status=status.HTTP_403_FORBIDDEN)
             
+        if booking.is_disputed:
+            return Response({'detail': 'Cannot complete booking or release payout: This booking is currently disputed.'}, status=status.HTTP_400_BAD_REQUEST)
+            
         if booking.status not in ['approved', 'confirmed']:
             if booking.status == 'completed':
                 return Response({'detail': 'This session is already marked as completed.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -375,4 +400,105 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             
         booking.extra_payment_status = 'completed'
         booking.save()
+        return Response(BookingSerializer(booking, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def report_teacher_no_show(self, request, pk=None):
+        booking = self.get_object()
+        user = request.user
+        
+        # Only the student can report teacher no-show
+        if booking.student != user:
+            return Response({'detail': 'Only the student can report a teacher no-show.'}, status=status.HTTP_403_FORBIDDEN)
+            
+        if booking.status not in ['approved', 'confirmed']:
+            return Response({'detail': f'Cannot report no-show for booking with status: {booking.status}'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        from decimal import Decimal
+        booking.status = 'no_show'
+        booking.no_show_by = 'teacher'
+        booking.refund_amount = booking.amount
+        booking.cancellation_fee = Decimal('0.00')
+        booking.save()
+        
+        # Reputation penalty for teacher: deduct 15 points
+        teacher = booking.teacher
+        teacher.reputation_score = max(0, teacher.reputation_score - 15)
+        teacher.save()
+        
+        if hasattr(booking, 'payment'):
+            payment = booking.payment
+            payment.payment_status = 'refunded_mock'
+            payment.save()
+            
+        return Response(BookingSerializer(booking, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def report_student_no_show(self, request, pk=None):
+        booking = self.get_object()
+        user = request.user
+        
+        # Only the assigned teacher can report student no-show
+        if booking.teacher.user != user:
+            return Response({'detail': 'Only the teacher can report a student no-show.'}, status=status.HTTP_403_FORBIDDEN)
+            
+        if booking.status not in ['approved', 'confirmed']:
+            return Response({'detail': f'Cannot report no-show for booking with status: {booking.status}'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        from decimal import Decimal
+        booking.status = 'no_show'
+        booking.no_show_by = 'student'
+        booking.cancellation_fee = booking.amount
+        booking.refund_amount = Decimal('0.00')
+        booking.save()
+        
+        # Release payment to teacher
+        if hasattr(booking, 'payment'):
+            payment = booking.payment
+            payment.payment_status = 'released_mock'
+            payment.save()
+            
+        return Response(BookingSerializer(booking, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def admin_override_no_show(self, request, pk=None):
+        booking = self.get_object()
+        user = request.user
+        
+        # Only admin/staff can override
+        if not (user.is_staff or user.is_superuser):
+            return Response({'detail': 'Only administrators can override a student no-show outcome.'}, status=status.HTTP_403_FORBIDDEN)
+            
+        if booking.status != 'no_show' or booking.no_show_by != 'student':
+            return Response({'detail': 'Can only override booking status when it is a student no-show.'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        from decimal import Decimal
+        booking.refund_amount = booking.amount
+        booking.cancellation_fee = Decimal('0.00')
+        booking.save()
+        
+        # Refund student instead
+        if hasattr(booking, 'payment'):
+            payment = booking.payment
+            payment.payment_status = 'refunded_mock'
+            # Reset values to original for reference
+            payment.amount = booking.amount
+            payment.commission = Decimal('0.00')
+            payment.teacher_earns = Decimal('0.00')
+            payment.save()
+            
+        return Response(BookingSerializer(booking, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def admin_toggle_dispute(self, request, pk=None):
+        booking = self.get_object()
+        user = request.user
+        
+        # Only admin/staff can toggle dispute
+        if not (user.is_staff or user.is_superuser):
+            return Response({'detail': 'Only administrators can flag or resolve disputes.'}, status=status.HTTP_403_FORBIDDEN)
+            
+        booking.is_disputed = not booking.is_disputed
+        booking.save()
+        
         return Response(BookingSerializer(booking, context={'request': request}).data)
