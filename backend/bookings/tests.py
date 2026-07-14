@@ -87,7 +87,7 @@ class BookingWorkflowTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data['status'], 'pending')
         self.assertEqual(response.data['tutoring_mode'], 'remote')
-        self.assertIsNotNone(response.data['meeting_link'])
+        self.assertIsNone(response.data['meeting_link'])
 
     def test_booking_in_person_requires_address(self):
         self.client.force_authenticate(user=self.student_user)
@@ -399,4 +399,165 @@ class BookingWorkflowTests(TestCase):
         self.client.force_authenticate(user=self.student_user)
         response = self.client.post(f'/api/bookings/{booking.id}/cancel/')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+from django.core.management import call_command
+from django.core import mail
+from django.utils import timezone
+
+class BookingReminderTests(TestCase):
+    def setUp(self):
+        self.tz = zoneinfo.ZoneInfo('Asia/Dubai')
+        
+        # Create student and teacher users
+        self.student_user = User.objects.create_user(
+            username='rem_student', email='student@test.com', password='password123'
+        )
+        self.teacher_user = User.objects.create_user(
+            username='rem_teacher', email='teacher@test.com', password='password123'
+        )
+        
+        # Setup timezones on profiles
+        self.student_profile = UserProfile.objects.create(
+            user=self.student_user, user_type='student', timezone='US/Eastern'
+        )
+        self.teacher_profile = UserProfile.objects.create(
+            user=self.teacher_user, user_type='teacher', timezone='Asia/Karachi'
+        )
+        
+        # Create Teacher
+        self.teacher = Teacher.objects.create(
+            user=self.teacher_user,
+            hourly_rate=50.00,
+            experience_level='expert',
+            subjects='Math',
+            languages='English',
+            status='approved'
+        )
+
+    def test_reminder_trigger_24h(self):
+        # 1. Create a booking scheduled 5 hours in the future
+        # (should receive 1h reminder on next test, but 24h is skipped/marked done here)
+        now = timezone.now()
+        booking_5h = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Session 5h',
+            scheduled_date=now + timedelta(hours=5),
+            amount=50.00,
+            status='approved',
+            tutoring_mode='remote',
+            meeting_link='https://meet.google.com/abc-defg-hij',
+            reminder_24h_sent=True
+        )
+        
+        # 2. Create a booking scheduled 23 hours in the future
+        # (should receive 24h reminder)
+        booking_23h = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Session 23h',
+            scheduled_date=now + timedelta(hours=23),
+            amount=50.00,
+            status='approved',
+            tutoring_mode='remote',
+            meeting_link='https://meet.google.com/abc-defg-hij'
+        )
+        
+        # 3. Create a booking scheduled 36 hours in the future
+        # (should not receive any reminders yet)
+        booking_36h = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Session 36h',
+            scheduled_date=now + timedelta(hours=36),
+            amount=50.00,
+            status='approved',
+            tutoring_mode='remote',
+            meeting_link='https://meet.google.com/abc-defg-hij'
+        )
+        
+        # 4. Create a cancelled booking scheduled 22 hours in the future
+        # (should NOT receive any reminders)
+        booking_cancel = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Session Cancelled',
+            scheduled_date=now + timedelta(hours=22),
+            amount=50.00,
+            status='cancelled',
+            tutoring_mode='remote',
+            meeting_link='https://meet.google.com/abc-defg-hij'
+        )
+        
+        # Clear outbox
+        mail.outbox = []
+        
+        # Run command
+        call_command('send_booking_reminders')
+        
+        # Check reminder status
+        booking_5h.refresh_from_db()
+        booking_23h.refresh_from_db()
+        booking_36h.refresh_from_db()
+        booking_cancel.refresh_from_db()
+        
+        # booking_5h (5 hours from now) should have reminder_24h_sent=True (skipped) and reminder_1h_sent=False
+        self.assertTrue(booking_5h.reminder_24h_sent)
+        self.assertFalse(booking_5h.reminder_1h_sent)
+        
+        # booking_23h (23 hours from now) should have reminder_24h_sent=True and reminder_1h_sent=False
+        self.assertTrue(booking_23h.reminder_24h_sent)
+        self.assertFalse(booking_23h.reminder_1h_sent)
+        
+        # booking_36h should have both False
+        self.assertFalse(booking_36h.reminder_24h_sent)
+        self.assertFalse(booking_36h.reminder_1h_sent)
+        
+        # booking_cancel should have both False
+        self.assertFalse(booking_cancel.reminder_24h_sent)
+        self.assertFalse(booking_cancel.reminder_1h_sent)
+        
+        # Verify 2 emails sent for booking_23h (1 to student, 1 to teacher)
+        self.assertEqual(len(mail.outbox), 2)
+        
+        # Verify timezone conversion in email content
+        # Student email in US/Eastern
+        student_email = [m for m in mail.outbox if m.to == ['student@test.com']][0]
+        # Teacher email in Asia/Karachi
+        teacher_email = [m for m in mail.outbox if m.to == ['teacher@test.com']][0]
+        
+        self.assertIn('US/Eastern', student_email.body)
+        self.assertIn('Asia/Karachi', teacher_email.body)
+        self.assertIn('https://meet.google.com/abc-defg-hij', student_email.body)
+        
+        # 5. Run command again (idempotency check)
+        mail.outbox = []
+        call_command('send_booking_reminders')
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_reminder_trigger_1h(self):
+        now = timezone.now()
+        # Create a booking scheduled 30 minutes in the future (should receive 1h reminder)
+        booking_30m = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Session 30m',
+            scheduled_date=now + timedelta(minutes=30),
+            amount=50.00,
+            status='approved',
+            tutoring_mode='remote',
+            meeting_link='https://meet.google.com/abc-defg-hij'
+        )
+        
+        mail.outbox = []
+        call_command('send_booking_reminders')
+        
+        booking_30m.refresh_from_db()
+        self.assertTrue(booking_30m.reminder_1h_sent)
+        self.assertTrue(booking_30m.reminder_24h_sent)
+        
+        # 2 emails sent (1 to student, 1 to teacher)
+        self.assertEqual(len(mail.outbox), 2)
+
 

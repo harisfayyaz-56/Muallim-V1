@@ -58,9 +58,35 @@ class Booking(models.Model):
     cancellation_fee = models.DecimalField(max_digits=8, decimal_places=2, default=0.00)
     refund_amount = models.DecimalField(max_digits=8, decimal_places=2, default=0.00)
 
+    reminder_24h_sent = models.BooleanField(default=False)
+    reminder_1h_sent = models.BooleanField(default=False)
+    payout_status = models.CharField(
+        max_length=20,
+        choices=(('pending', 'Pending'), ('completed', 'Completed')),
+        default='pending',
+        help_text="Payout status to teacher"
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     completed_at = models.DateTimeField(blank=True, null=True)
+
+    def save(self, *args, **kwargs):
+        is_new = self.pk is None
+        old_status = None
+        if not is_new:
+            try:
+                old_status = Booking.objects.get(pk=self.pk).status
+            except Booking.DoesNotExist:
+                pass
+        
+        super().save(*args, **kwargs)
+        
+        if self.status == 'completed' or (old_status == 'completed' and self.status != 'completed'):
+            teacher = self.teacher
+            teacher.lessons_completed = Booking.objects.filter(teacher=teacher, status='completed').count()
+            teacher.students_count = Booking.objects.filter(teacher=teacher, status='completed').values('student').distinct().count()
+            teacher.save()
 
     def __str__(self):
         return f"{self.student.username} -> {self.teacher.user.username} ({self.subject})"

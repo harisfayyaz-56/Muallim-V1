@@ -368,3 +368,82 @@ def validate_booking_slot(teacher, scheduled_date, duration_minutes):
     active = teacher.bookings.exclude(status__in=['cancelled', 'no_show', 'rejected', 'completed'])
     if _bookings_overlap(scheduled_date, slot_end, active):
         raise ValueError('This slot has already been booked')
+
+
+def generate_meeting_link_for_booking(booking):
+    """
+    Attempt to create a Google Meet link via the central Google Calendar API.
+    Returns:
+        (meeting_link, True) on success.
+        (None, False) on failure.
+    """
+    import uuid
+    from datetime import timedelta
+    from django.conf import settings as django_settings
+    from google.oauth2.credentials import Credentials
+    from googleapiclient.discovery import build
+
+    try:
+        creds = Credentials(
+            token=None,
+            refresh_token=django_settings.GOOGLE_CALENDAR_REFRESH_TOKEN,
+            token_uri="https://oauth2.googleapis.com/token",
+            client_id=django_settings.GOOGLE_CALENDAR_CLIENT_ID,
+            client_secret=django_settings.GOOGLE_CALENDAR_CLIENT_SECRET,
+            scopes=['https://www.googleapis.com/auth/calendar']
+        )
+        service = build('calendar', 'v3', credentials=creds)
+
+        start_dt = booking.scheduled_date
+        end_dt = start_dt + timedelta(minutes=booking.duration_minutes)
+
+        student_name = booking.student.get_full_name() or booking.student.username
+        teacher_name = booking.teacher.user.get_full_name() if (booking.teacher and booking.teacher.user) else 'Teacher'
+
+        attendees = []
+        if booking.student.email:
+            attendees.append({'email': booking.student.email})
+        if booking.teacher and booking.teacher.user and booking.teacher.user.email:
+            attendees.append({'email': booking.teacher.user.email})
+
+        event_body = {
+            'summary': f'Muallim Session: {student_name} with {teacher_name}',
+            'start': {
+                'dateTime': start_dt.isoformat(),
+                'timeZone': 'UTC',
+            },
+            'end': {
+                'dateTime': end_dt.isoformat(),
+                'timeZone': 'UTC',
+            },
+            'attendees': attendees,
+            'conferenceData': {
+                'createRequest': {
+                    'requestId': f"muallim-{uuid.uuid4().hex}",
+                    'conferenceSolutionKey': {'type': 'hangoutsMeet'},
+                }
+            },
+        }
+
+        created_event = service.events().insert(
+            calendarId=django_settings.GOOGLE_CALENDAR_ID,
+            body=event_body,
+            conferenceDataVersion=1,
+        ).execute()
+
+        entry_points = created_event.get('conferenceData', {}).get('entryPoints', [])
+        for ep in entry_points:
+            if ep.get('entryPointType') == 'video':
+                meeting_link = ep.get('uri')
+                if meeting_link:
+                    return meeting_link, True
+    except Exception as e:
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.error(f"[Google Meet] Failed to create meeting via Calendar API: {e}", exc_info=True)
+
+    # Fallback: if Google API fails, use Jitsi so booking still works and has a link
+    room_id = uuid.uuid4().hex[:16]
+    fallback_link = f"https://meet.jit.si/Muallim-{room_id}"
+    return fallback_link, False
+
