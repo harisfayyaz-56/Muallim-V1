@@ -6,6 +6,7 @@ import { Footer } from '../components/Footer';
 import { getProfile } from '../../api/profile';
 import { getMyBookings, startSession, endSession, payExtraFee, cancelBooking } from '../../api/availability';
 import { getThreads } from '../../api/chat';
+import { submitReview } from '../../api/reviews';
 import defaultAvatar from '@/assets/def_avatar.avif';
 import { formatSlotTime, DEFAULT_TIMEZONE } from '../../utils/preferences';
 
@@ -51,6 +52,17 @@ export function StudentDashboard() {
   const [extraCvv, setExtraCvv] = useState('');
   const [isProcessingExtra, setIsProcessingExtra] = useState(false);
   const [extraError, setExtraError] = useState('');
+
+  // States for Review Modal
+  const [reviewingSession, setReviewingSession] = useState<any | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewTitle, setReviewTitle] = useState('');
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewQuality, setReviewQuality] = useState(5);
+  const [reviewCommunication, setReviewCommunication] = useState(5);
+  const [reviewPunctuality, setReviewPunctuality] = useState(5);
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [reviewError, setReviewError] = useState('');
 
   useEffect(() => {
     const token = localStorage.getItem('muallim_access_token');
@@ -108,6 +120,7 @@ export function StudentDashboard() {
             sessionEndedAt: b.session_ended_at,
             extraAmount: Number(b.extra_amount || 0),
             extraPaymentStatus: b.extra_payment_status,
+            isReviewed: b.is_reviewed,
           };
 
           if (b.status === 'rejected') {
@@ -220,6 +233,51 @@ export function StudentDashboard() {
       setExtraError(err.message || 'Failed to pay overtime fee.');
     } finally {
       setIsProcessingExtra(false);
+    }
+  };
+
+  const handleOpenReview = (session: any) => {
+    setReviewingSession(session);
+    setReviewRating(5);
+    setReviewTitle('');
+    setReviewComment('');
+    setReviewQuality(5);
+    setReviewCommunication(5);
+    setReviewPunctuality(5);
+    setIsSubmittingReview(false);
+    setReviewError('');
+  };
+
+  const handleReviewSubmit = async () => {
+    if (!reviewingSession) return;
+    if (!reviewTitle.trim() || !reviewComment.trim()) {
+      setReviewError('Please fill out all fields.');
+      return;
+    }
+    setIsSubmittingReview(true);
+    setReviewError('');
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) {
+      setIsSubmittingReview(false);
+      return;
+    }
+    try {
+      await submitReview(token, {
+        booking: Number(reviewingSession.id),
+        rating: reviewRating,
+        title: reviewTitle,
+        comment: reviewComment,
+        teaching_quality: reviewQuality,
+        communication: reviewCommunication,
+        punctuality: reviewPunctuality,
+      });
+      setTriggerReload(prev => prev + 1);
+      setReviewingSession(null);
+      alert('Review submitted successfully!');
+    } catch (err: any) {
+      setReviewError(err.message || 'Failed to submit review.');
+    } finally {
+      setIsSubmittingReview(false);
     }
   };
 
@@ -452,6 +510,29 @@ export function StudentDashboard() {
                                 </div>
                               </div>
                             )}
+                            {session.realStatus === 'completed' && (
+                              <div className="mt-3 flex items-center gap-2">
+                                {session.isReviewed ? (
+                                  <span className="text-xs text-[#9CA3AF] italic flex items-center gap-1">
+                                    <Star className="w-3.5 h-3.5 fill-[#C8962A] text-[#C8962A]" /> Reviewed
+                                  </span>
+                                ) : (
+                                  <button
+                                    onClick={() => handleOpenReview(session)}
+                                    className="px-3 py-1.5 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded-lg text-xs font-semibold shadow-sm transition-colors flex items-center gap-1"
+                                  >
+                                    <Star className="w-3.5 h-3.5" /> Leave Review
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                            {session.realStatus !== 'completed' && session.status === 'completed' && (
+                              <div className="mt-3 flex items-center gap-2 bg-[#F8F6F1] px-3 py-2 rounded-xl border border-[rgba(13,27,42,0.04)] max-w-sm">
+                                <span className="text-[11px] text-[#9CA3AF] italic">
+                                  Reviews will unlock once the tutor marks this session as completed.
+                                </span>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -617,6 +698,139 @@ export function StudentDashboard() {
 
               <div className="flex items-center justify-center gap-1.5 text-[#9CA3AF] text-[10px]">
                 <Shield className="w-3.5 h-3.5" /> Secure payments by Stripe
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {reviewingSession && (
+        <div className="fixed inset-0 bg-[#0D1B2A]/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl border border-[rgba(13,27,42,0.06)] shadow-2xl max-w-md w-full overflow-hidden">
+            <div className="px-6 py-5 border-b border-[rgba(13,27,42,0.06)] flex items-center justify-between">
+              <h3 style={{ fontFamily: 'Fraunces, serif', fontWeight: 700, fontSize: '1.25rem', color: '#0D1B2A' }}>
+                Write a Review
+              </h3>
+              <button 
+                onClick={() => setReviewingSession(null)}
+                className="text-[#9CA3AF] hover:text-[#0D1B2A] transition-colors p-1 rounded-lg hover:bg-[#F8F6F1]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-xs text-[#6B7280]">
+                Share your experience with <span className="font-semibold text-[#0D1B2A]">{reviewingSession.teacherName}</span> for <span className="font-semibold text-[#0D1B2A]">{reviewingSession.subject}</span>.
+              </p>
+
+              {/* Star Rating */}
+              <div className="space-y-1 text-center">
+                <label className="block text-xs text-[#9CA3AF] font-bold uppercase tracking-wider">
+                  Overall Rating
+                </label>
+                <div className="flex gap-2 justify-center py-1.5">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setReviewRating(star)}
+                      className="p-1 hover:scale-110 transition-transform focus:outline-none"
+                    >
+                      <Star
+                        className={`w-7 h-7 ${
+                          star <= reviewRating
+                            ? 'fill-[#C8962A] text-[#C8962A]'
+                            : 'text-gray-300'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Sub Ratings */}
+              <div className="bg-[#F8F6F1] rounded-xl p-3.5 space-y-2.5">
+                {[
+                  { label: 'Teaching Quality', val: reviewQuality, setVal: setReviewQuality },
+                  { label: 'Communication', val: reviewCommunication, setVal: setReviewCommunication },
+                  { label: 'Punctuality', val: reviewPunctuality, setVal: setReviewPunctuality },
+                ].map((sub, idx) => (
+                  <div key={idx} className="flex items-center justify-between text-xs">
+                    <span className="text-[#0D1B2A] font-semibold">{sub.label}</span>
+                    <div className="flex gap-0.5">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => sub.setVal(star)}
+                          className="focus:outline-none p-0.5"
+                        >
+                          <Star
+                            className={`w-4 h-4 ${
+                              star <= sub.val
+                                ? 'fill-[#C8962A] text-[#C8962A]'
+                                : 'text-gray-300'
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Title & Comment */}
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <label className="block text-xs text-[#9CA3AF] font-bold uppercase tracking-wider">
+                    Review Title
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Summarize your experience..."
+                    value={reviewTitle}
+                    onChange={e => setReviewTitle(e.target.value)}
+                    className="w-full px-4 py-2.5 border border-[rgba(13,27,42,0.15)] rounded-xl text-sm text-[#0D1B2A] focus:outline-none focus:border-[#C8962A] bg-[#F8F6F1]/30 transition-colors"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs text-[#9CA3AF] font-bold uppercase tracking-wider">
+                    Detailed Feedback
+                  </label>
+                  <textarea
+                    placeholder="What did you learn? How was the tutor's style?"
+                    rows={3}
+                    value={reviewComment}
+                    onChange={e => setReviewComment(e.target.value)}
+                    className="w-full px-4 py-2.5 border border-[rgba(13,27,42,0.15)] rounded-xl text-sm text-[#0D1B2A] focus:outline-none focus:border-[#C8962A] bg-[#F8F6F1]/30 transition-colors resize-none"
+                  />
+                </div>
+              </div>
+
+              {reviewError && (
+                <div className="p-3 text-red-600 bg-red-50 border border-red-200 rounded-xl text-xs">
+                  {reviewError}
+                </div>
+              )}
+
+              {/* Action Buttons */}
+              <div className="flex gap-3 pt-2">
+                <button
+                  onClick={() => setReviewingSession(null)}
+                  disabled={isSubmittingReview}
+                  className="flex-1 py-2.5 border border-[rgba(13,27,42,0.15)] text-[#6B7280] rounded-xl text-sm hover:bg-[#F8F6F1] transition-colors font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleReviewSubmit}
+                  disabled={isSubmittingReview || !reviewTitle.trim() || !reviewComment.trim()}
+                  className="flex-1 py-2.5 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded-xl text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-semibold shadow-md shadow-[#C8962A]/20"
+                >
+                  {isSubmittingReview ? 'Submitting...' : 'Submit Review'}
+                </button>
               </div>
             </div>
           </div>

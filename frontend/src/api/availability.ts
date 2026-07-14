@@ -221,3 +221,15 @@ export const cancelBooking = async (token: string, bookingId: number): Promise<a
   return response.json();
 };
 
+export const completeBooking = async (token: string, bookingId: number): Promise<any> => {
+  const response = await fetch(`${API_BASE}/bookings/${bookingId}/complete/`, {
+    method: 'POST',
+    headers: authHeaders(token),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to complete booking');
+  }
+  return response.json();
+};
+
