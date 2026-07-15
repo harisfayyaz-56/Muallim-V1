@@ -511,3 +511,86 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
         booking.save()
         
         return Response(BookingSerializer(booking, context={'request': request}).data)
+
+    @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated])
+    def student_metrics(self, request):
+        user = request.user
+        student_bookings = Booking.objects.filter(student=user)
+        completed_bookings = student_bookings.filter(status='completed')
+        
+        # Completed sessions count
+        completed_count = completed_bookings.count()
+        
+        # Hours learned (sum of duration_minutes / 60)
+        from django.db.models import Sum
+        total_duration = completed_bookings.aggregate(total=Sum('duration_minutes'))['total'] or 0
+        hours_learned = round(float(total_duration) / 60.0, 2)
+        
+        # Subjects studied count
+        subjects_studied = student_bookings.values_list('subject', flat=True).distinct().count()
+        
+        # Average rating given (average rating of reviews this student has written)
+        from reviews.models import Review
+        student_reviews = Review.objects.filter(student=user)
+        avg_rating = student_reviews.aggregate(avg=Sum('rating'))['avg'] or 0.0
+        if student_reviews.count() > 0:
+            avg_rating = round(float(avg_rating) / student_reviews.count(), 2)
+        else:
+            avg_rating = 0.0
+            
+        return Response({
+            'completed_sessions': completed_count,
+            'hours_learned': hours_learned,
+            'subjects_studied': subjects_studied,
+            'avg_rating_given': avg_rating
+        })
+
+    @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated])
+    def teacher_metrics(self, request):
+        user = request.user
+        if not hasattr(user, 'teacher_profile'):
+            return Response({'detail': 'Only teachers can access teacher metrics.'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        teacher = user.teacher_profile
+        teacher_bookings = Booking.objects.filter(teacher=teacher)
+        completed_bookings = teacher_bookings.filter(status='completed')
+        
+        # Lessons completed
+        completed_count = completed_bookings.count()
+        
+        # Reputation score
+        reputation_score = teacher.reputation_score
+        
+        # Average rating
+        rating = teacher.rating
+        
+        # Total earnings (sum of payment.teacher_earns from completed bookings)
+        from django.db.models import Sum
+        total_earnings = Decimal('0.00')
+        for booking in completed_bookings:
+            if hasattr(booking, 'payment') and booking.payment.payment_status == 'released_mock':
+                total_earnings += booking.payment.teacher_earns
+            else:
+                total_earnings += booking.amount * Decimal('0.88')
+                
+        # Upcoming sessions (count of bookings where status in ['approved', 'confirmed', 'pending'])
+        upcoming_count = teacher_bookings.filter(status__in=['approved', 'confirmed', 'pending']).count()
+        
+        # Monthly earnings (earnings from completed bookings in the current calendar month)
+        now = timezone.now()
+        current_month_bookings = completed_bookings.filter(completed_at__year=now.year, completed_at__month=now.month)
+        monthly_earnings = Decimal('0.00')
+        for booking in current_month_bookings:
+            if hasattr(booking, 'payment') and booking.payment.payment_status == 'released_mock':
+                monthly_earnings += booking.payment.teacher_earns
+            else:
+                monthly_earnings += booking.amount * Decimal('0.88')
+                
+        return Response({
+            'lessons_completed': completed_count,
+            'reputation_score': reputation_score,
+            'rating': rating,
+            'total_earnings': float(round(total_earnings, 2)),
+            'upcoming_sessions': upcoming_count,
+            'monthly_earnings': float(round(monthly_earnings, 2))
+        })
