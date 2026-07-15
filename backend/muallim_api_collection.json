@@ -895,6 +895,58 @@
 					"response": []
 				},
 				{
+					"name": "Get Student Metrics",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{access_token}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/bookings/student_metrics/",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"bookings",
+								"student_metrics",
+								""
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Teacher Metrics",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{access_token}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/bookings/teacher_metrics/",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"bookings",
+								"teacher_metrics",
+								""
+							]
+						}
+					},
+					"response": []
+				},
+				{
 					"name": "Create Booking",
 					"request": {
 						"method": "POST",
