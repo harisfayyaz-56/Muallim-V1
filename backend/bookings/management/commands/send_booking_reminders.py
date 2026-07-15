@@ -12,25 +12,25 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         now = timezone.now()
         
-        # Query all bookings in approved status that are in the future
+        # Query all bookings in approved/confirmed status that are in the future
         active_bookings = Booking.objects.filter(
-            status='approved',
+            status__in=['approved', 'confirmed'],
             scheduled_date__gt=now
         )
-        
+
         for booking in active_bookings:
             time_until_start = booking.scheduled_date - now
-            
-            # Send 1h reminder if less than 1 hour remains
-            if time_until_start <= datetime.timedelta(hours=1):
+
+            # Send 1h reminder when within the last hour before start
+            if datetime.timedelta(0) < time_until_start <= datetime.timedelta(hours=1):
                 if not booking.reminder_1h_sent:
                     self.send_reminder_email(booking, reminder_type='1h')
                     booking.reminder_1h_sent = True
                     booking.reminder_24h_sent = True  # Avoid sending 24h reminder later
                     booking.save(update_fields=['reminder_1h_sent', 'reminder_24h_sent'])
-            
-            # Send 24h reminder if between 1h and 24h remains
-            elif time_until_start <= datetime.timedelta(hours=24):
+
+            # Send 24h reminder only when within the 24h window (23-24h before start)
+            elif datetime.timedelta(hours=23) < time_until_start <= datetime.timedelta(hours=24):
                 if not booking.reminder_24h_sent:
                     self.send_reminder_email(booking, reminder_type='24h')
                     booking.reminder_24h_sent = True

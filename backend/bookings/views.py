@@ -365,15 +365,18 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             if booking.status == 'completed':
                 return Response({'detail': 'This session is already marked as completed.'}, status=status.HTTP_400_BAD_REQUEST)
             return Response({'detail': f'Cannot mark booking with status {booking.status} as completed.'}, status=status.HTTP_400_BAD_REQUEST)
-            
+
+        if booking.scheduled_date > timezone.now():
+            return Response({'detail': 'Cannot complete a booking before its scheduled start time.'}, status=status.HTTP_400_BAD_REQUEST)
+
         booking.status = 'completed'
         booking.completed_at = timezone.now()
-        
+
         if not booking.session_started_at:
             booking.session_started_at = booking.scheduled_date
         if not booking.session_ended_at:
-            booking.session_ended_at = booking.session_started_at + timezone.timedelta(minutes=booking.duration_minutes)
-            
+            from datetime import timedelta
+            booking.session_ended_at = booking.session_started_at + timedelta(minutes=booking.duration_minutes)
         # Release the main booking escrow payment
         if hasattr(booking, 'payment'):
             payment = booking.payment
@@ -413,7 +416,10 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             
         if booking.status not in ['approved', 'confirmed']:
             return Response({'detail': f'Cannot report no-show for booking with status: {booking.status}'}, status=status.HTTP_400_BAD_REQUEST)
-            
+
+        if booking.scheduled_date > timezone.now():
+            return Response({'detail': 'Cannot report a no-show before the scheduled start time.'}, status=status.HTTP_400_BAD_REQUEST)
+
         from decimal import Decimal
         booking.status = 'no_show'
         booking.no_show_by = 'teacher'
@@ -444,7 +450,10 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             
         if booking.status not in ['approved', 'confirmed']:
             return Response({'detail': f'Cannot report no-show for booking with status: {booking.status}'}, status=status.HTTP_400_BAD_REQUEST)
-            
+
+        if booking.scheduled_date > timezone.now():
+            return Response({'detail': 'Cannot report a no-show before the scheduled start time.'}, status=status.HTTP_400_BAD_REQUEST)
+
         from decimal import Decimal
         booking.status = 'no_show'
         booking.no_show_by = 'student'
