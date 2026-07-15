@@ -861,8 +861,11 @@ export function TeacherDashboard() {
                 {selectedSession.realStatus === 'completed' && (
                   <div>
                     <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Payout Status</span>
-                    <span className="text-amber-600 font-bold text-xs block mt-1 animate-pulse">
-                      PENDING <span className="text-[9.5px] text-gray-500 font-normal ml-0.5">(Stripe Launch Pending)</span>
+                    <span className="text-amber-600 font-bold text-xs block mt-1">
+                      {(selectedSession.payoutStatus || 'pending').toString().toUpperCase()}
+                      {(selectedSession.payoutStatus || 'pending') === 'pending' && (
+                        <span className="text-[9.5px] text-gray-500 font-normal ml-0.5">(Stripe Launch Pending)</span>
+                      )}
                     </span>
                   </div>
                 )}
