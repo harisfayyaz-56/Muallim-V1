@@ -831,4 +831,47 @@ class CancellationAndNoShowTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('disputed', response.data['detail'])
 
+    def test_dashboard_metrics(self):
+        # Create completed booking
+        booking_c = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Lesson',
+            scheduled_date=timezone.now() - timedelta(hours=2),
+            duration_minutes=60,
+            amount=100.00,
+            status='completed',
+            completed_at=timezone.now(),
+            tutoring_mode='remote'
+        )
+        # Create pending booking
+        booking_p = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Science Lesson',
+            scheduled_date=timezone.now() + timedelta(hours=2),
+            duration_minutes=90,
+            amount=150.00,
+            status='pending',
+            tutoring_mode='remote'
+        )
+
+        # Check student metrics
+        self.client.force_authenticate(user=self.student_user)
+        response = self.client.get('/api/bookings/student_metrics/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['completed_sessions'], 1)
+        self.assertEqual(response.data['hours_learned'], 1.0)
+        self.assertEqual(response.data['subjects_studied'], 2)  # Math and Science
+
+        # Check teacher metrics
+        self.client.force_authenticate(user=self.teacher_user)
+        response = self.client.get('/api/bookings/teacher_metrics/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['lessons_completed'], 1)
+        self.assertEqual(response.data['upcoming_sessions'], 1)
+        self.assertEqual(float(response.data['total_earnings']), 88.0)  # 100 * 0.88
+        self.assertEqual(float(response.data['monthly_earnings']), 88.0)
+
+
 
