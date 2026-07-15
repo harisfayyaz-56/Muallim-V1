@@ -3,13 +3,15 @@ import { useParams, Link, useNavigate } from 'react-router';
 import { Star, MapPin, Clock, MessageSquare, CheckCircle, Globe, Calendar, ChevronLeft, Share2, Heart, Loader2 } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
-import { REVIEWS, PLATFORM_FEE_PERCENT } from '../data/mockData';
+import { PLATFORM_FEE_PERCENT } from '../data/mockData';
 import { getTeacher, getProfile } from '../../api/profile';
 import { getTeacherAvailability, getTeacherSlotsForDate } from '../../api/availability';
 import { mapProfileToTeacher } from '../utils/mappers';
 import { DAYS_FULL, DAY_LABELS } from '../utils/availability';
 import { getTimezoneAbbr, DEFAULT_TIMEZONE } from '../../utils/preferences';
 import { startThread } from '../../api/chat';
+import { getTeacherReviews } from '../../api/reviews';
+import defaultAvatar from '@/assets/def_avatar.avif';
 
 const DAYS = DAYS_FULL;
 
@@ -30,6 +32,8 @@ export function TeacherProfilePage() {
   const [profileSlots, setProfileSlots] = useState<string[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [daySlotCounts, setDaySlotCounts] = useState<Record<string, number>>({});
+  const [reviews, setReviews] = useState<any[]>([]);
+  const [reviewsLoading, setReviewsLoading] = useState(true);
   const navigate = useNavigate();
   const [messagingLoading, setMessagingLoading] = useState(false);
   const [messagingError, setMessagingError] = useState<string | null>(null);
@@ -150,9 +154,27 @@ export function TeacherProfilePage() {
     (async () => {
       try {
         const token = localStorage.getItem('muallim_access_token') || undefined;
-        const data = await getTeacher(id, token);
-        const mapped = mapProfileToTeacher(data);
+        const [teacherData, reviewsData] = await Promise.all([
+          getTeacher(id, token),
+          getTeacherReviews(Number(id)).catch(err => {
+            console.error('Error fetching reviews:', err);
+            return [];
+          })
+        ]);
+
+        const mapped = mapProfileToTeacher(teacherData);
         setTeacher(mapped);
+
+        const mappedReviews = reviewsData.map((r: any) => ({
+          id: r.id,
+          studentName: r.student_name || 'Student',
+          studentAvatar: r.student_avatar || defaultAvatar,
+          date: r.created_at,
+          rating: r.rating,
+          subject: r.booking_subject || 'General Study',
+          comment: r.comment || ''
+        }));
+        setReviews(mappedReviews);
         
         setSessionDurations([30, 60]);
         setDuration(mapped.session_duration === '30' ? 30 : 60);
@@ -161,6 +183,7 @@ export function TeacherProfilePage() {
         setError('Failed to load teacher profile');
       } finally {
         setLoading(false);
+        setReviewsLoading(false);
       }
     })();
   }, [id]);
@@ -339,11 +362,12 @@ export function TeacherProfilePage() {
           </div>
 
           {/* Stats */}
-          <div className="grid grid-cols-3 sm:grid-cols-3 gap-4 mt-6">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6">
             {[
               { value: teacher.studentsCount, label: 'Students' },
               { value: teacher.sessionsCount, label: 'Sessions Taught' },
               { value: `${teacher.reviewsCount}`, label: 'Reviews' },
+              { value: `${teacher.reputationScore}%`, label: 'Reputation Score' },
             ].map(s => (
               <div key={s.label} className="bg-white rounded-xl p-4 border border-[rgba(13,27,42,0.06)]">
                 <div style={{ fontFamily: 'Fraunces, serif', fontWeight: 700, fontSize: '1.5rem', color: '#0D1B2A' }}>
@@ -417,14 +441,20 @@ export function TeacherProfilePage() {
                     </div>
                     <div className="flex gap-0.5 justify-center my-2">
                       {[1,2,3,4,5].map(i => (
-                        <Star key={i} className="w-4 h-4 fill-[#C8962A] text-[#C8962A]" />
+                        <Star key={i} className={`w-4 h-4 ${i <= Math.round(teacher.rating) ? 'fill-[#C8962A] text-[#C8962A]' : 'text-[#E5E0D8]'}`} />
                       ))}
                     </div>
                     <div className="text-[#9CA3AF] text-xs">{teacher.reviewsCount} reviews</div>
                   </div>
                   <div className="flex-1 space-y-2">
                     {[5,4,3,2,1].map(n => {
-                      const pct = n === 5 ? 78 : n === 4 ? 16 : n === 3 ? 4 : 1;
+                      const totalReviews = reviews.length;
+                      const counts = [0, 0, 0, 0, 0, 0];
+                      reviews.forEach(r => {
+                        const rating = Math.round(r.rating);
+                        if (rating >= 1 && rating <= 5) counts[rating]++;
+                      });
+                      const pct = totalReviews > 0 ? Math.round((counts[n] / totalReviews) * 100) : 0;
                       return (
                         <div key={n} className="flex items-center gap-3">
                           <span className="text-xs text-[#9CA3AF] w-3">{n}</span>
@@ -440,28 +470,38 @@ export function TeacherProfilePage() {
                 </div>
 
                 <div className="space-y-5">
-                  {REVIEWS.map(review => (
-                    <div key={review.id} className="border-b border-[rgba(13,27,42,0.08)] pb-5 last:border-0">
-                      <div className="flex items-start gap-3 mb-3">
-                        <img src={review.studentAvatar} alt={review.studentName} className="w-9 h-9 rounded-full object-cover" />
-                        <div className="flex-1">
-                          <div className="flex items-center justify-between">
-                            <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{review.studentName}</p>
-                            <p className="text-[#9CA3AF] text-xs">{new Date(review.date).toLocaleDateString('en-AE', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
-                          </div>
-                          <div className="flex items-center gap-2 mt-0.5">
-                            <div className="flex gap-0.5">
-                              {[1,2,3,4,5].map(i => (
-                                <Star key={i} className={`w-3 h-3 ${i <= review.rating ? 'fill-[#C8962A] text-[#C8962A]' : 'text-[#E5E0D8]'}`} />
-                              ))}
+                  {reviewsLoading ? (
+                    <div className="flex justify-center py-8">
+                      <Loader2 className="w-6 h-6 animate-spin text-[#C8962A]" />
+                    </div>
+                  ) : reviews.length === 0 ? (
+                    <div className="text-center py-8 text-[#9CA3AF]">
+                      <p>No reviews yet for this teacher.</p>
+                    </div>
+                  ) : (
+                    reviews.map(review => (
+                      <div key={review.id} className="border-b border-[rgba(13,27,42,0.08)] pb-5 last:border-0">
+                        <div className="flex items-start gap-3 mb-3">
+                          <img src={review.studentAvatar} alt={review.studentName} className="w-9 h-9 rounded-full object-cover" />
+                          <div className="flex-1">
+                            <div className="flex items-center justify-between">
+                              <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{review.studentName}</p>
+                              <p className="text-[#9CA3AF] text-xs">{new Date(review.date).toLocaleDateString('en-AE', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
                             </div>
-                            <span className="text-xs text-[#9CA3AF]">· {review.subject}</span>
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <div className="flex gap-0.5">
+                                {[1,2,3,4,5].map(i => (
+                                  <Star key={i} className={`w-3 h-3 ${i <= review.rating ? 'fill-[#C8962A] text-[#C8962A]' : 'text-[#E5E0D8]'}`} />
+                                ))}
+                              </div>
+                              <span className="text-xs text-[#9CA3AF]">· {review.subject}</span>
+                            </div>
                           </div>
                         </div>
+                        <p className="text-[#6B7280] text-sm leading-relaxed">{review.comment}</p>
                       </div>
-                      <p className="text-[#6B7280] text-sm leading-relaxed">{review.comment}</p>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </div>
             )}

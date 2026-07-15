@@ -203,6 +203,7 @@ export interface TeacherProfile {
   status: 'pending' | 'approved' | 'rejected';
   rejection_reason?: string;
   rating: number;
+  reputation_score?: number;
   total_reviews: number;
   students_count: number;
   lessons_completed: number;

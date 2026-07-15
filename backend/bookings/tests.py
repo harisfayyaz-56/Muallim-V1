@@ -87,7 +87,7 @@ class BookingWorkflowTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data['status'], 'pending')
         self.assertEqual(response.data['tutoring_mode'], 'remote')
-        self.assertIsNotNone(response.data['meeting_link'])
+        self.assertIsNone(response.data['meeting_link'])
 
     def test_booking_in_person_requires_address(self):
         self.client.force_authenticate(user=self.student_user)
@@ -321,11 +321,30 @@ class BookingWorkflowTests(TestCase):
         self.assertEqual(booking.extra_payment_status, 'completed')
 
     def test_cancel_booking_workflow(self):
-        # Create a booking
-        next_monday = datetime.now(self.tz) + timedelta(days=(0 - datetime.now(self.tz).weekday()) % 7)
-        if next_monday.date() == datetime.now(self.tz).date():
-            next_monday += timedelta(days=7)
-        scheduled_date = datetime.combine(next_monday.date(), time(15, 0), tzinfo=self.tz).astimezone(zoneinfo.ZoneInfo('UTC'))
+        # Determine a future time
+        future_time = datetime.now(self.tz) + timedelta(hours=3)
+        future_hour = future_time.hour
+        if future_hour >= 22 or future_hour < 2:
+            # Shift to next day mid-day to keep simple
+            future_time = future_time + timedelta(days=1)
+            future_time = future_time.replace(hour=12, minute=0, second=0, microsecond=0)
+            future_hour = 12
+
+        start_hour = future_hour - 1
+        end_hour = future_hour + 2
+        today_weekday = future_time.strftime('%A').lower()
+
+        TeacherAvailability.objects.filter(teacher=self.teacher, day_of_week=today_weekday).delete()
+        TeacherAvailability.objects.create(
+            teacher=self.teacher,
+            day_of_week=today_weekday,
+            start_time=time(start_hour, 0),
+            end_time=time(end_hour, 0),
+            is_available=True
+        )
+
+        time_str = f"{future_hour:02d}:00"
+        scheduled_date = datetime.combine(future_time.date(), time(future_hour, 0), tzinfo=self.tz).astimezone(zoneinfo.ZoneInfo('UTC'))
 
         booking = Booking.objects.create(
             student=self.student_user,
@@ -356,22 +375,22 @@ class BookingWorkflowTests(TestCase):
         response = self.client.post(f'/api/bookings/{booking.id}/cancel/')
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
-        # 2. Student cancels the booking -> 200 OK, status is cancelled, payment is refunded_mock
+        # 2. Student cancels the booking -> 200 OK, status is cancelled, payment is released_mock (partial fee to teacher)
         self.client.force_authenticate(user=self.student_user)
         response = self.client.post(f'/api/bookings/{booking.id}/cancel/')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         booking.refresh_from_db()
         payment.refresh_from_db()
         self.assertEqual(booking.status, 'cancelled')
-        self.assertEqual(payment.payment_status, 'refunded_mock')
+        self.assertEqual(payment.payment_status, 'released_mock')
         self.assertEqual(float(booking.cancellation_fee), 25.00)
         self.assertEqual(float(booking.refund_amount), 75.00)
 
-        # 3. Check slots via API -> 15:00 should be available
+        # 3. Check slots via API -> time_str should be available
         response = self.client.get(f'/api/teacher/{self.teacher.id}/slots/?date={scheduled_date.astimezone(self.tz).date().isoformat()}&duration=60')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         available_slots = [slot['time'] for slot in response.data['slots']]
-        self.assertIn('15:00', available_slots)
+        self.assertIn(time_str, available_slots)
 
         # 4. Teacher cancels a booking -> 200 OK, 0 penalty, full refund
         booking_t = Booking.objects.create(
@@ -399,4 +418,417 @@ class BookingWorkflowTests(TestCase):
         self.client.force_authenticate(user=self.student_user)
         response = self.client.post(f'/api/bookings/{booking.id}/cancel/')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+from django.core.management import call_command
+from django.core import mail
+from django.utils import timezone
+
+class BookingReminderTests(TestCase):
+    def setUp(self):
+        self.tz = zoneinfo.ZoneInfo('Asia/Dubai')
+        
+        # Create student and teacher users
+        self.student_user = User.objects.create_user(
+            username='rem_student', email='student@test.com', password='password123'
+        )
+        self.teacher_user = User.objects.create_user(
+            username='rem_teacher', email='teacher@test.com', password='password123'
+        )
+        
+        # Setup timezones on profiles
+        self.student_profile = UserProfile.objects.create(
+            user=self.student_user, user_type='student', timezone='US/Eastern'
+        )
+        self.teacher_profile = UserProfile.objects.create(
+            user=self.teacher_user, user_type='teacher', timezone='Asia/Karachi'
+        )
+        
+        # Create Teacher
+        self.teacher = Teacher.objects.create(
+            user=self.teacher_user,
+            hourly_rate=50.00,
+            experience_level='expert',
+            subjects='Math',
+            languages='English',
+            status='approved'
+        )
+
+    def test_reminder_trigger_24h(self):
+        # 1. Create a booking scheduled 5 hours in the future
+        # (should receive 1h reminder on next test, but 24h is skipped/marked done here)
+        now = timezone.now()
+        booking_5h = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Session 5h',
+            scheduled_date=now + timedelta(hours=5),
+            amount=50.00,
+            status='approved',
+            tutoring_mode='remote',
+            meeting_link='https://meet.google.com/abc-defg-hij',
+            reminder_24h_sent=True
+        )
+        
+        # 2. Create a booking scheduled 23 hours in the future
+        # (should receive 24h reminder)
+        booking_23h = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Session 23h',
+            scheduled_date=now + timedelta(hours=23),
+            amount=50.00,
+            status='approved',
+            tutoring_mode='remote',
+            meeting_link='https://meet.google.com/abc-defg-hij'
+        )
+        
+        # 3. Create a booking scheduled 36 hours in the future
+        # (should not receive any reminders yet)
+        booking_36h = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Session 36h',
+            scheduled_date=now + timedelta(hours=36),
+            amount=50.00,
+            status='approved',
+            tutoring_mode='remote',
+            meeting_link='https://meet.google.com/abc-defg-hij'
+        )
+        
+        # 4. Create a cancelled booking scheduled 22 hours in the future
+        # (should NOT receive any reminders)
+        booking_cancel = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Session Cancelled',
+            scheduled_date=now + timedelta(hours=22),
+            amount=50.00,
+            status='cancelled',
+            tutoring_mode='remote',
+            meeting_link='https://meet.google.com/abc-defg-hij'
+        )
+        
+        # Clear outbox
+        mail.outbox = []
+        
+        # Run command
+        call_command('send_booking_reminders')
+        
+        # Check reminder status
+        booking_5h.refresh_from_db()
+        booking_23h.refresh_from_db()
+        booking_36h.refresh_from_db()
+        booking_cancel.refresh_from_db()
+        
+        # booking_5h (5 hours from now) should have reminder_24h_sent=True (skipped) and reminder_1h_sent=False
+        self.assertTrue(booking_5h.reminder_24h_sent)
+        self.assertFalse(booking_5h.reminder_1h_sent)
+        
+        # booking_23h (23 hours from now) should have reminder_24h_sent=True and reminder_1h_sent=False
+        self.assertTrue(booking_23h.reminder_24h_sent)
+        self.assertFalse(booking_23h.reminder_1h_sent)
+        
+        # booking_36h should have both False
+        self.assertFalse(booking_36h.reminder_24h_sent)
+        self.assertFalse(booking_36h.reminder_1h_sent)
+        
+        # booking_cancel should have both False
+        self.assertFalse(booking_cancel.reminder_24h_sent)
+        self.assertFalse(booking_cancel.reminder_1h_sent)
+        
+        # Verify 2 emails sent for booking_23h (1 to student, 1 to teacher)
+        self.assertEqual(len(mail.outbox), 2)
+        
+        # Verify timezone conversion in email content
+        # Student email in US/Eastern
+        student_email = [m for m in mail.outbox if m.to == ['student@test.com']][0]
+        # Teacher email in Asia/Karachi
+        teacher_email = [m for m in mail.outbox if m.to == ['teacher@test.com']][0]
+        
+        self.assertIn('US/Eastern', student_email.body)
+        self.assertIn('Asia/Karachi', teacher_email.body)
+        self.assertIn('https://meet.google.com/abc-defg-hij', student_email.body)
+        
+        # 5. Run command again (idempotency check)
+        mail.outbox = []
+        call_command('send_booking_reminders')
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_reminder_trigger_1h(self):
+        now = timezone.now()
+        # Create a booking scheduled 30 minutes in the future (should receive 1h reminder)
+        booking_30m = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Session 30m',
+            scheduled_date=now + timedelta(minutes=30),
+            amount=50.00,
+            status='approved',
+            tutoring_mode='remote',
+            meeting_link='https://meet.google.com/abc-defg-hij'
+        )
+        
+        mail.outbox = []
+        call_command('send_booking_reminders')
+        
+        booking_30m.refresh_from_db()
+        self.assertTrue(booking_30m.reminder_1h_sent)
+        self.assertTrue(booking_30m.reminder_24h_sent)
+        
+        # 2 emails sent (1 to student, 1 to teacher)
+        self.assertEqual(len(mail.outbox), 2)
+
+
+class CancellationAndNoShowTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.tz = zoneinfo.ZoneInfo('Asia/Dubai')
+
+        # Create student user
+        self.student_user = User.objects.create_user(
+            username='student_cancel',
+            email='student_cancel@example.com',
+            password='password123'
+        )
+        self.student_profile = UserProfile.objects.create(
+            user=self.student_user,
+            user_type='student',
+            email_verified=True,
+            timezone='Asia/Dubai'
+        )
+
+        # Create teacher user
+        self.teacher_user = User.objects.create_user(
+            username='teacher_cancel',
+            email='teacher_cancel@example.com',
+            password='password123'
+        )
+        self.teacher_profile = UserProfile.objects.create(
+            user=self.teacher_user,
+            user_type='teacher',
+            email_verified=True,
+            timezone='Asia/Dubai'
+        )
+        self.teacher = Teacher.objects.create(
+            user=self.teacher_user,
+            hourly_rate=100.0,
+            status='approved',
+            session_duration='60',
+            qualifications='Degree',
+            experience_level='expert',
+            subjects='Math',
+            languages='English',
+            reputation_score=100
+        )
+
+    def test_cancel_before_24h_full_refund(self):
+        # Scheduled date is 30 hours in the future
+        scheduled_date = timezone.now() + timedelta(hours=30)
+        booking = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Lesson',
+            scheduled_date=scheduled_date,
+            duration_minutes=60,
+            amount=100.00,
+            status='approved',
+            tutoring_mode='remote'
+        )
+        payment = Payment.objects.create(
+            booking=booking,
+            student=self.student_user,
+            teacher=self.teacher,
+            amount=100.00,
+            commission=12.00,
+            teacher_earns=88.00,
+            payment_method='mock',
+            payment_status='holding_mock',
+            transaction_id='tx_cancel_30h'
+        )
+
+        self.client.force_authenticate(user=self.student_user)
+        response = self.client.post(f'/api/bookings/{booking.id}/cancel/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        booking.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertEqual(booking.status, 'cancelled')
+        self.assertEqual(float(booking.cancellation_fee), 0.00)
+        self.assertEqual(float(booking.refund_amount), 100.00)
+        self.assertEqual(payment.payment_status, 'refunded_mock')
+
+    def test_cancel_within_24h_partial_refund(self):
+        # Scheduled date is 5 hours in the future
+        scheduled_date = timezone.now() + timedelta(hours=5)
+        booking = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Lesson',
+            scheduled_date=scheduled_date,
+            duration_minutes=60,
+            amount=100.00,
+            status='approved',
+            tutoring_mode='remote'
+        )
+        payment = Payment.objects.create(
+            booking=booking,
+            student=self.student_user,
+            teacher=self.teacher,
+            amount=100.00,
+            commission=12.00,
+            teacher_earns=88.00,
+            payment_method='mock',
+            payment_status='holding_mock',
+            transaction_id='tx_cancel_5h'
+        )
+
+        self.client.force_authenticate(user=self.student_user)
+        response = self.client.post(f'/api/bookings/{booking.id}/cancel/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        booking.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertEqual(booking.status, 'cancelled')
+        self.assertEqual(float(booking.cancellation_fee), 25.00)
+        self.assertEqual(float(booking.refund_amount), 75.00)
+        self.assertEqual(payment.payment_status, 'released_mock')
+        self.assertEqual(float(payment.amount), 25.00)
+
+    def test_report_teacher_no_show_refunds_and_penalizes(self):
+        scheduled_date = timezone.now() - timedelta(hours=1)
+        booking = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Lesson',
+            scheduled_date=scheduled_date,
+            duration_minutes=60,
+            amount=100.00,
+            status='approved',
+            tutoring_mode='remote'
+        )
+        payment = Payment.objects.create(
+            booking=booking,
+            student=self.student_user,
+            teacher=self.teacher,
+            amount=100.00,
+            commission=12.00,
+            teacher_earns=88.00,
+            payment_method='mock',
+            payment_status='holding_mock',
+            transaction_id='tx_noshow_teacher'
+        )
+
+        self.client.force_authenticate(user=self.student_user)
+        response = self.client.post(f'/api/bookings/{booking.id}/report_teacher_no_show/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        booking.refresh_from_db()
+        payment.refresh_from_db()
+        self.teacher.refresh_from_db()
+        
+        self.assertEqual(booking.status, 'no_show')
+        self.assertEqual(booking.no_show_by, 'teacher')
+        self.assertEqual(float(booking.refund_amount), 100.00)
+        self.assertEqual(float(booking.cancellation_fee), 0.00)
+        self.assertEqual(payment.payment_status, 'refunded_mock')
+        self.assertEqual(self.teacher.reputation_score, 85) # 100 - 15 = 85
+
+    def test_report_student_no_show_releases_payout(self):
+        scheduled_date = timezone.now() - timedelta(hours=1)
+        booking = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Lesson',
+            scheduled_date=scheduled_date,
+            duration_minutes=60,
+            amount=100.00,
+            status='approved',
+            tutoring_mode='remote'
+        )
+        payment = Payment.objects.create(
+            booking=booking,
+            student=self.student_user,
+            teacher=self.teacher,
+            amount=100.00,
+            commission=12.00,
+            teacher_earns=88.00,
+            payment_method='mock',
+            payment_status='holding_mock',
+            transaction_id='tx_noshow_student'
+        )
+
+        self.client.force_authenticate(user=self.teacher_user)
+        response = self.client.post(f'/api/bookings/{booking.id}/report_student_no_show/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        booking.refresh_from_db()
+        payment.refresh_from_db()
+        
+        self.assertEqual(booking.status, 'no_show')
+        self.assertEqual(booking.no_show_by, 'student')
+        self.assertEqual(float(booking.cancellation_fee), 100.00)
+        self.assertEqual(float(booking.refund_amount), 0.00)
+        self.assertEqual(payment.payment_status, 'released_mock')
+
+    def test_admin_can_override_student_no_show(self):
+        booking = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Lesson',
+            scheduled_date=timezone.now(),
+            duration_minutes=60,
+            amount=100.00,
+            status='no_show',
+            no_show_by='student',
+            cancellation_fee=100.00,
+            refund_amount=0.00
+        )
+        payment = Payment.objects.create(
+            booking=booking,
+            student=self.student_user,
+            teacher=self.teacher,
+            amount=100.00,
+            commission=12.00,
+            teacher_earns=88.00,
+            payment_method='mock',
+            payment_status='released_mock',
+            transaction_id='tx_noshow_override'
+        )
+
+        # Create admin user
+        admin_user = User.objects.create_superuser(
+            username='admin_test',
+            email='admin@example.com',
+            password='password123'
+        )
+        self.client.force_authenticate(user=admin_user)
+        response = self.client.post(f'/api/bookings/{booking.id}/admin_override_no_show/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        booking.refresh_from_db()
+        payment.refresh_from_db()
+        
+        self.assertEqual(float(booking.refund_amount), 100.00)
+        self.assertEqual(float(booking.cancellation_fee), 0.00)
+        self.assertEqual(payment.payment_status, 'refunded_mock')
+
+    def test_disputed_booking_blocks_completion(self):
+        booking = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Lesson',
+            scheduled_date=timezone.now(),
+            duration_minutes=60,
+            amount=100.00,
+            status='approved',
+            tutoring_mode='remote',
+            is_disputed=True
+        )
+
+        self.client.force_authenticate(user=self.teacher_user)
+        response = self.client.post(f'/api/bookings/{booking.id}/complete/')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('disputed', response.data['detail'])
+
 

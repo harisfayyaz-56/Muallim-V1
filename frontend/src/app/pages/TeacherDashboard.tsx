@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Calendar, DollarSign, Users, Clock, Star, Settings, ExternalLink, CheckCircle, AlertCircle, TrendingUp, ArrowRight, XCircle } from 'lucide-react';
+import { Calendar, DollarSign, Users, Clock, Star, Settings, ExternalLink, CheckCircle, AlertCircle, TrendingUp, ArrowRight, XCircle, X, Shield } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { getProfile, getTeacherProfile } from '../../api/profile';
-import { getMyAvailability, getMyBookings, approveBooking, rejectBooking, startSession, endSession, cancelBooking } from '../../api/availability';
+import { getMyAvailability, getMyBookings, approveBooking, rejectBooking, startSession, endSession, cancelBooking, completeBooking, reportStudentNoShow } from '../../api/availability';
 import defaultAvatar from '@/assets/def_avatar.avif';
 import { DAYS_SHORT, TIME_SLOTS, EMPTY_GRID, countWeeklySlots } from '../utils/availability';
 import { getTimezoneAbbr, formatSlotTime, DEFAULT_TIMEZONE } from '../../utils/preferences';
@@ -25,6 +25,8 @@ export function TeacherDashboard() {
   const [rejectedSessions, setRejectedSessions] = useState<any[]>([]);
   const [earningsThisMonth, setEarningsThisMonth] = useState(0);
   const [studentCount, setStudentCount] = useState(0);
+  const [selectedSession, setSelectedSession] = useState<any | null>(null);
+  const [reputationScore, setReputationScore] = useState(100);
 
   const fetchBookings = async (token: string, tz: string) => {
     try {
@@ -71,6 +73,9 @@ export function TeacherDashboard() {
           sessionEndedAt: b.session_ended_at,
           extraAmount: Number(b.extra_amount || 0),
           extraPaymentStatus: b.extra_payment_status,
+          payoutStatus: b.payout_status,
+          description: b.description,
+          notes: b.notes,
         };
 
         if (b.status === 'rejected') {
@@ -98,6 +103,13 @@ export function TeacherDashboard() {
       setRejectedSessions(rejected);
       setEarningsThisMonth(totalEarnings);
       setStudentCount(activeStudents.size);
+
+      // Keep selected session data in sync in case status, meeting links, or timestamps change
+      setSelectedSession(prev => {
+        if (!prev) return null;
+        const allSessions = [...upcoming, ...past, ...rejected];
+        return allSessions.find(s => s.id === prev.id) || null;
+      });
     } catch (err) {
       console.error('TeacherDashboard failed to load bookings:', err);
     }
@@ -162,6 +174,35 @@ export function TeacherDashboard() {
     }
   };
 
+  const handleCompleteBooking = async (bookingId: number) => {
+    if (!window.confirm('Are you sure you want to mark this session as completed? This will release the escrow payment.')) {
+      return;
+    }
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await completeBooking(token, bookingId);
+      await fetchBookings(token, teacherTimezone);
+    } catch (err: any) {
+      alert(err.message || 'Failed to complete booking.');
+    }
+  };
+
+  const handleReportStudentNoShow = async (bookingId: number) => {
+    if (!window.confirm('Are you sure you want to report a student no-show? This will mark the booking as no-show by student and release the payout to you.')) {
+      return;
+    }
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      await reportStudentNoShow(token, bookingId);
+      await fetchBookings(token, teacherTimezone);
+      alert('Student no-show reported successfully.');
+    } catch (err: any) {
+      alert(err.message || 'Failed to report student no-show.');
+    }
+  };
+
   useEffect(() => {
     const token = localStorage.getItem('muallim_access_token');
     if (!token) return;
@@ -186,6 +227,7 @@ export function TeacherDashboard() {
         const tProfile = await getTeacherProfile(token);
         if (tProfile) {
           setProfileStatus(tProfile.status || 'pending');
+          setReputationScore(tProfile.reputation_score !== undefined ? tProfile.reputation_score : 100);
         } else {
           navigate('/settings/teacher');
           return;
@@ -286,12 +328,13 @@ export function TeacherDashboard() {
           {activeTab === 'overview' && (
             <div className="space-y-6">
               {/* Stats */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
                 {[
                   { icon: DollarSign, label: 'Earnings', value: `AED ${earningsThisMonth}`, sub: 'All-time earnings', color: '#C8962A' },
                   { icon: Users, label: 'Active Students', value: String(studentCount), sub: 'Unique students', color: '#0D1B2A' },
                   { icon: Calendar, label: 'Upcoming Sessions', value: String(upcomingSessions.length), sub: upcomingSessions.length > 0 ? `Next: ${upcomingSessions[0].date}` : 'No upcoming sessions', color: '#C8962A' },
                   { icon: Star, label: 'Rating', value: '5.0', sub: 'Based on your sessions', color: '#0D1B2A' },
+                  { icon: Shield, label: 'Reputation Score', value: `${reputationScore}%`, sub: 'Keep it high to attract students', color: '#C8962A' },
                 ].map(stat => (
                   <div key={stat.label} className="bg-white rounded-2xl p-5 border border-[rgba(13,27,42,0.06)]">
                     <div className="flex items-center gap-3 mb-3">
@@ -349,11 +392,19 @@ export function TeacherDashboard() {
                         <div key={s.id} className="bg-[#F8F6F1] rounded-xl p-3 space-y-1.5">
                           <div className="flex items-center justify-between gap-2 flex-wrap">
                             <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{s.subject}</p>
-                            {s.realStatus === 'pending' && (
-                              <span className="px-1.5 py-0.5 rounded-full text-[8px] bg-amber-100 text-amber-800 font-bold tracking-wider animate-pulse">
-                                PENDING
-                              </span>
-                            )}
+                            <div className="flex items-center gap-2">
+                              {s.realStatus === 'pending' && (
+                                <span className="px-1.5 py-0.5 rounded-full text-[8px] bg-amber-100 text-amber-800 font-bold tracking-wider animate-pulse">
+                                  PENDING
+                                </span>
+                              )}
+                              <button
+                                onClick={() => setSelectedSession(s)}
+                                className="text-[10px] text-[#C8962A] hover:underline font-semibold"
+                              >
+                                Details
+                              </button>
+                            </div>
                           </div>
                           <p className="text-[#9CA3AF] text-xs">Student: {s.studentName}</p>
                           <div className="flex items-center justify-between gap-2 mt-2">
@@ -423,12 +474,20 @@ export function TeacherDashboard() {
                                 )
                               ) : null}
                               {['approved', 'confirmed'].includes(s.realStatus) && (
-                                <button
-                                  onClick={() => handleCancelBooking(Number(s.id))}
-                                  className="w-full text-center py-1 mt-1 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded text-[10px] font-semibold transition-colors"
-                                >
-                                  Cancel Booking
-                                </button>
+                                <div className="flex gap-1 mt-1">
+                                  <button
+                                    onClick={() => handleCompleteBooking(Number(s.id))}
+                                    className="flex-1 text-center py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-semibold transition-colors"
+                                  >
+                                    Mark Completed
+                                  </button>
+                                  <button
+                                    onClick={() => handleCancelBooking(Number(s.id))}
+                                    className="flex-1 text-center py-1 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded text-[10px] font-semibold transition-colors"
+                                  >
+                                    Cancel Booking
+                                  </button>
+                                </div>
                               )}
                             </div>
                           )}
@@ -573,38 +632,59 @@ export function TeacherDashboard() {
                       <div className="text-right flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 shrink-0">
                         <div>
                           <p className="text-[#C8962A] text-sm" style={{ fontWeight: 600 }}>AED {session.totalPaid}</p>
-                          <div className="flex gap-2 items-center justify-end">
+                          <div className="flex gap-2 items-center justify-end flex-wrap mt-1">
                             {session.paymentStatus && (
                               <span className="shrink-0 px-2 py-0.5 rounded-full text-[9px] bg-amber-100 text-amber-800 font-bold uppercase tracking-wider">
                                 {session.paymentStatus.replace('_', ' ')}
                               </span>
                             )}
+                            {session.realStatus === 'completed' && (
+                              <span className="shrink-0 px-2 py-0.5 rounded-full text-[9px] bg-amber-500/15 text-amber-600 font-bold uppercase tracking-wider">
+                                Payout: {session.payoutStatus || 'pending'}
+                              </span>
+                            )}
                           </div>
                         </div>
-                        {session.realStatus === 'pending' && (
-                          <div className="flex gap-1.5">
-                            <button
-                              onClick={() => handleApprove(Number(session.id))}
-                              className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
-                            >
-                              Approve
-                            </button>
-                            <button
-                              onClick={() => handleReject(Number(session.id))}
-                              className="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        )}
-                        {['approved', 'confirmed'].includes(session.realStatus) && (
+                        <div className="flex flex-wrap gap-1.5 justify-end">
                           <button
-                            onClick={() => handleCancelBooking(Number(session.id))}
-                            className="px-3 py-1 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                            onClick={() => setSelectedSession(session)}
+                            className="px-3 py-1 bg-white hover:bg-[#F8F6F1] text-[#0D1B2A] border border-[rgba(13,27,42,0.12)] rounded-lg text-xs font-semibold shadow-sm transition-colors"
                           >
-                            Cancel Booking
+                            View Details
                           </button>
-                        )}
+                          {session.realStatus === 'pending' && (
+                            <>
+                              <button
+                                onClick={() => handleApprove(Number(session.id))}
+                                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                onClick={() => handleReject(Number(session.id))}
+                                className="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                           {['approved', 'confirmed'].includes(session.realStatus) && (
+                            <>
+                              <button
+                                onClick={() => handleCompleteBooking(Number(session.id))}
+                                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                              >
+                                Mark Completed
+                              </button>
+                              <button
+                                onClick={() => handleCancelBooking(Number(session.id))}
+                                className="px-3 py-1 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-lg text-xs font-semibold shadow-sm transition-colors"
+                              >
+                                Cancel Booking
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
                   ))
@@ -717,6 +797,223 @@ export function TeacherDashboard() {
           })()}
         </div>
       </div>
+
+      {selectedSession && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0D1B2A]/40 backdrop-blur-sm">
+          <div className="bg-white w-full max-w-lg rounded-2xl shadow-xl overflow-hidden border border-[rgba(13,27,42,0.06)] animate-in fade-in zoom-in-95 duration-200">
+            {/* Header */}
+            <div className="bg-[#0D1B2A] text-white p-6 relative">
+              <button
+                onClick={() => setSelectedSession(null)}
+                className="absolute top-4 right-4 text-white/70 hover:text-white transition-colors"
+                aria-label="Close details"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <div className="flex items-center gap-4">
+                <img
+                  src={selectedSession.studentAvatar}
+                  alt={selectedSession.studentName}
+                  className="w-14 h-14 rounded-xl object-cover border border-white/20"
+                />
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="font-semibold text-lg" style={{ fontFamily: 'Fraunces, serif' }}>
+                      {selectedSession.subject}
+                    </h3>
+                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
+                      selectedSession.tutoringMode === 'in_person'
+                        ? 'bg-purple-500/20 text-purple-300'
+                        : 'bg-blue-500/20 text-blue-300'
+                    }`}>
+                      {selectedSession.tutoringMode === 'in_person' ? 'In-Person' : 'Remote'}
+                    </span>
+                  </div>
+                  <p className="text-white/70 text-xs mt-0.5">Student: {selectedSession.studentName}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Content */}
+            <div className="p-6 space-y-5 max-h-[60vh] overflow-y-auto">
+              {/* Top Stats Grid */}
+              <div className="grid grid-cols-2 gap-4 bg-[#F8F6F1] p-4 rounded-xl border border-[rgba(13,27,42,0.03)]">
+                <div>
+                  <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Status</span>
+                  <span className={`inline-block mt-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                    selectedSession.realStatus === 'pending'
+                      ? 'bg-amber-100 text-amber-800 animate-pulse'
+                      : selectedSession.realStatus === 'approved'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : selectedSession.realStatus === 'rejected'
+                      ? 'bg-red-100 text-red-800'
+                      : selectedSession.realStatus === 'completed'
+                      ? 'bg-green-100 text-green-800'
+                      : 'bg-gray-100 text-gray-800'
+                  }`}>
+                    {selectedSession.realStatus === 'pending' ? 'PENDING APPROVAL' : selectedSession.realStatus.toUpperCase()}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Price</span>
+                  <span className="text-[#0D1B2A] font-bold text-sm block mt-1">AED {selectedSession.totalPaid}</span>
+                </div>
+                {selectedSession.realStatus === 'completed' && (
+                  <div>
+                    <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Payout Status</span>
+                    <span className="text-amber-600 font-bold text-xs block mt-1">
+                      {(selectedSession.payoutStatus || 'pending').toString().toUpperCase()}
+                      {(selectedSession.payoutStatus || 'pending') === 'pending' && (
+                        <span className="text-[9.5px] text-gray-500 font-normal ml-0.5">(Stripe Launch Pending)</span>
+                      )}
+                    </span>
+                  </div>
+                )}
+                <div>
+                  <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Scheduled Time</span>
+                  <span className="text-[#0D1B2A] font-semibold text-xs block mt-1">{selectedSession.date} at {selectedSession.time}</span>
+                </div>
+                <div>
+                  <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Duration</span>
+                  <span className="text-[#0D1B2A] font-semibold text-xs block mt-1">{selectedSession.duration} minutes</span>
+                </div>
+              </div>
+
+              {/* Learning Note */}
+              <div className="space-y-1.5">
+                <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Learning Note</span>
+                <div className="text-[#0D1B2A] text-xs leading-relaxed bg-[#F8F6F1]/50 p-3 rounded-xl border border-[rgba(13,27,42,0.04)] whitespace-pre-line">
+                  {selectedSession.notes || selectedSession.description || 'No learning note provided.'}
+                </div>
+              </div>
+
+              {/* Address / Meeting Link */}
+              {selectedSession.tutoringMode === 'in_person' && selectedSession.studentAddress && (
+                <div className="space-y-1.5 border-t border-[rgba(13,27,42,0.06)] pt-4">
+                  <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Address</span>
+                  <p className="text-[#0D1B2A] text-xs font-semibold">{selectedSession.studentAddress}</p>
+                </div>
+              )}
+
+              {selectedSession.tutoringMode === 'remote' && (
+                <div className="space-y-2 border-t border-[rgba(13,27,42,0.06)] pt-4">
+                  <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Meeting Link</span>
+                  {selectedSession.meetingLink ? (
+                    <a
+                      href={selectedSession.meetingLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#C8962A] text-white rounded-xl text-xs font-bold hover:bg-[#b8851f] shadow-sm transition-colors"
+                    >
+                      Join Google Meet <ExternalLink className="w-4 h-4" />
+                    </a>
+                  ) : (
+                    <p className="text-[#9CA3AF] text-xs italic">Meeting link will be automatically generated upon approval.</p>
+                  )}
+                </div>
+              )}
+
+              {/* Progress & Overtime Fees */}
+              {(selectedSession.sessionStartedAt || selectedSession.extraAmount > 0) && (
+                <div className="space-y-2 border-t border-[rgba(13,27,42,0.06)] pt-4">
+                  <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Session Logs</span>
+                  <div className="text-[11px] text-[#0D1B2A] space-y-1 bg-gray-50 p-3 rounded-xl border border-gray-100">
+                    {selectedSession.sessionStartedAt && (
+                      <p><span className="font-semibold text-gray-500">Started:</span> {new Date(selectedSession.sessionStartedAt).toLocaleString('en-AE')}</p>
+                    )}
+                    {selectedSession.sessionEndedAt && (
+                      <p><span className="font-semibold text-gray-500">Ended:</span> {new Date(selectedSession.sessionEndedAt).toLocaleString('en-AE')}</p>
+                    )}
+                    {selectedSession.extraAmount > 0 && (
+                      <div className="pt-1.5 mt-1.5 border-t border-gray-200/60 flex justify-between items-center">
+                        <span><span className="font-semibold text-gray-500">Overtime Fee:</span> AED {selectedSession.extraAmount.toFixed(2)}</span>
+                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                          selectedSession.extraPaymentStatus === 'completed' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {selectedSession.extraPaymentStatus === 'completed' ? 'Paid' : 'Pending Payment'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Footer Actions */}
+            <div className="bg-[#F8F6F1] px-6 py-4 flex flex-wrap gap-2 justify-between border-t border-[rgba(13,27,42,0.06)]">
+              <div>
+                {['approved', 'confirmed'].includes(selectedSession.realStatus) && (
+                  <button
+                    onClick={() => handleCancelBooking(Number(selectedSession.id))}
+                    className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-xl text-xs font-bold transition-colors"
+                  >
+                    Cancel Booking
+                  </button>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setSelectedSession(null)}
+                  className="px-4 py-2 bg-white hover:bg-gray-100 text-[#0D1B2A] border border-gray-200 rounded-xl text-xs font-bold transition-colors"
+                >
+                  Close
+                </button>
+                {selectedSession.realStatus === 'pending' && (
+                  <>
+                    <button
+                      onClick={() => handleReject(Number(selectedSession.id))}
+                      className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition-colors"
+                    >
+                      Reject
+                    </button>
+                    <button
+                      onClick={() => handleApprove(Number(selectedSession.id))}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors"
+                    >
+                      Approve
+                    </button>
+                  </>
+                )}
+                {['approved', 'confirmed'].includes(selectedSession.realStatus) && (
+                  <>
+                    {!selectedSession.sessionStartedAt ? (
+                      !selectedSession.sessionStartTutor && (
+                        <button
+                          onClick={() => handleStartSession(Number(selectedSession.id))}
+                          className="px-4 py-2 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded-xl text-xs font-bold transition-colors"
+                        >
+                          Start Session
+                        </button>
+                      )
+                    ) : !selectedSession.sessionEndedAt ? (
+                      !selectedSession.sessionEndTutor && (
+                        <button
+                          onClick={() => handleEndSession(Number(selectedSession.id))}
+                          className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition-colors"
+                        >
+                          End Session
+                        </button>
+                      )
+                    ) : null}
+                    <button
+                      onClick={() => handleReportStudentNoShow(Number(selectedSession.id))}
+                      className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-colors"
+                    >
+                      Report Student No-Show
+                    </button>
+                    <button
+                      onClick={() => handleCompleteBooking(Number(selectedSession.id))}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors"
+                    >
+                      Mark Completed
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>

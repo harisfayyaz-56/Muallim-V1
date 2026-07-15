@@ -48,103 +48,15 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
         return perms
 
     def perform_create(self, serializer):
-        import random
         import uuid
         from decimal import Decimal
         from django.utils import timezone
         from .models import Payment
         
-        # Generate a real Google Meet link via the Google Calendar API (Option A - OAuth 2.0 Free Mode).
-        # Authenticates on behalf of the central calendar owner using the OAuth 2.0 Refresh Token.
-        meeting_link = None
-        tutoring_mode = serializer.validated_data.get('tutoring_mode', 'remote')
-        
-        if tutoring_mode == 'remote':
-            try:
-                from django.conf import settings as django_settings
-                from google.oauth2.credentials import Credentials
-                from googleapiclient.discovery import build
-
-                creds = Credentials(
-                    token=None,
-                    refresh_token=django_settings.GOOGLE_CALENDAR_REFRESH_TOKEN,
-                    token_uri="https://oauth2.googleapis.com/token",
-                    client_id=django_settings.GOOGLE_CALENDAR_CLIENT_ID,
-                    client_secret=django_settings.GOOGLE_CALENDAR_CLIENT_SECRET,
-                    scopes=['https://www.googleapis.com/auth/calendar']
-                )
-                service = build('calendar', 'v3', credentials=creds)
-
-                # Determine start/end time from serializer validated data
-                booking_data = serializer.validated_data
-                start_dt = booking_data.get('scheduled_date')
-                duration_minutes = booking_data.get('duration_minutes', 60)
-                from datetime import timedelta as _timedelta
-                end_dt = start_dt + _timedelta(minutes=duration_minutes)
-
-                # Query the Teacher object using teacher_id from booking_data
-                from users.models import Teacher
-                teacher_id = booking_data.get('teacher_id')
-                teacher = Teacher.objects.filter(pk=teacher_id).first()
-
-                student_name = self.request.user.get_full_name() or self.request.user.username
-                teacher_name = teacher.user.get_full_name() if (teacher and teacher.user) else 'Teacher'
-
-                # Build attendees list safely
-                attendees = []
-                if self.request.user.email:
-                    attendees.append({'email': self.request.user.email})
-                if teacher and teacher.user and teacher.user.email:
-                    attendees.append({'email': teacher.user.email})
-
-                event_body = {
-                    'summary': f'Muallim Session: {student_name} with {teacher_name}',
-                    'start': {
-                        'dateTime': start_dt.isoformat(),
-                        'timeZone': 'UTC',
-                    },
-                    'end': {
-                        'dateTime': end_dt.isoformat(),
-                        'timeZone': 'UTC',
-                    },
-                    # Inviting teacher & student as attendees so they can join
-                    # the Google Meet directly without needing the host to admit them.
-                    'attendees': attendees,
-                    'conferenceData': {
-                        'createRequest': {
-                            'requestId': f"muallim-{uuid.uuid4().hex}",
-                            'conferenceSolutionKey': {'type': 'hangoutsMeet'},
-                        }
-                    },
-                }
-
-
-                created_event = service.events().insert(
-                    calendarId=django_settings.GOOGLE_CALENDAR_ID,
-                    body=event_body,
-                    conferenceDataVersion=1,
-                ).execute()
-
-                # Extract the real Google Meet link from the API response
-                entry_points = created_event.get('conferenceData', {}).get('entryPoints', [])
-                for ep in entry_points:
-                    if ep.get('entryPointType') == 'video':
-                        meeting_link = ep.get('uri')
-                        break
-
-            except Exception as e:
-                print(f"[Google Meet] Failed to create meeting via Calendar API: {e}")
-
-            # Fallback: if Google API fails for any reason, use Jitsi so booking still works
-            if not meeting_link:
-                room_id = uuid.uuid4().hex[:16]
-                meeting_link = f"https://meet.jit.si/Muallim-{room_id}"
-
-        
         booking = serializer.save(
             student=self.request.user, 
             status='pending', 
-            meeting_link=meeting_link
+            meeting_link=None
         )
         
         # Create corresponding mock payment record (mock escrow / holding_mock)
@@ -176,12 +88,121 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             return Response({'detail': f'Cannot approve booking with status: {booking.status}'}, status=status.HTTP_400_BAD_REQUEST)
         
         booking.status = 'approved'
+        
+        meeting_success = True
+        # Try to generate meeting link if remote
+        if booking.tutoring_mode == 'remote':
+            from .utils import generate_meeting_link_for_booking
+            meeting_link, success = generate_meeting_link_for_booking(booking)
+            booking.meeting_link = meeting_link
+            if not success:
+                meeting_success = False
+        
         booking.save()
         
         if hasattr(booking, 'payment'):
             payment = booking.payment
             payment.payment_status = 'holding_mock'
             payment.save()
+
+        # Send confirmation email notifications
+        from django.core.mail import send_mail
+        from django.conf import settings
+        
+        student_email = booking.student.email
+        teacher_email = booking.teacher.user.email
+        student_name = booking.student.get_full_name() or booking.student.username
+        teacher_name = booking.teacher.user.get_full_name() or booking.teacher.user.username
+        date_str = booking.scheduled_date.strftime('%Y-%m-%d %H:%M UTC')
+        
+        subject = f"Muallim Booking Confirmed: {booking.subject}"
+        
+        if booking.tutoring_mode == 'remote':
+            if meeting_success:
+                html_message = f"""
+                <html>
+                    <body>
+                        <h2>Your Muallim Session has been Confirmed!</h2>
+                        <p>Hello,</p>
+                        <p>Your online tutoring session has been approved and confirmed.</p>
+                        <h3>Session Details:</h3>
+                        <ul>
+                            <li><strong>Subject:</strong> {booking.subject}</li>
+                            <li><strong>Teacher:</strong> {teacher_name}</li>
+                            <li><strong>Student:</strong> {student_name}</li>
+                            <li><strong>Scheduled Date & Time:</strong> {date_str}</li>
+                            <li><strong>Duration:</strong> {booking.duration_minutes} minutes</li>
+                            <li><strong>Meeting Link (Google Meet):</strong> <a href="{booking.meeting_link}">{booking.meeting_link}</a></li>
+                        </ul>
+                        <p>Click the link above at the scheduled time to join your session.</p>
+                        <p>Best regards,<br/>The Muallim Team</p>
+                    </body>
+                </html>
+                """
+                text_message = f"Your Muallim session ({booking.subject}) on {date_str} has been confirmed. Join your Google Meet session here: {booking.meeting_link}"
+            else:
+                html_message = f"""
+                <html>
+                    <body>
+                        <h2>Your Muallim Session has been Confirmed!</h2>
+                        <p>Hello,</p>
+                        <p>Your online tutoring session has been approved and confirmed.</p>
+                        <h3>Session Details:</h3>
+                        <ul>
+                            <li><strong>Subject:</strong> {booking.subject}</li>
+                            <li><strong>Teacher:</strong> {teacher_name}</li>
+                            <li><strong>Student:</strong> {student_name}</li>
+                            <li><strong>Scheduled Date & Time:</strong> {date_str}</li>
+                            <li><strong>Duration:</strong> {booking.duration_minutes} minutes</li>
+                            <li><strong>Meeting Link (Jitsi Fallback):</strong> <a href="{booking.meeting_link}">{booking.meeting_link}</a></li>
+                        </ul>
+                        <p><strong>Note:</strong> We encountered a temporary technical glitch generating your Google Meet link. A fallback Jitsi link has been provided above so you can still join the session. Our administrators have been notified and will update it if necessary.</p>
+                        <p>Best regards,<br/>The Muallim Team</p>
+                    </body>
+                </html>
+                """
+                text_message = f"Your Muallim session ({booking.subject}) on {date_str} has been confirmed. Note: There was a technical glitch generating your Google Meet link, so a fallback Jitsi link was created: {booking.meeting_link}"
+        else:
+            # In-Person booking
+            html_message = f"""
+            <html>
+                <body>
+                    <h2>Your Muallim Session has been Confirmed!</h2>
+                    <p>Hello,</p>
+                    <p>Your In-Person tutoring session has been approved and confirmed.</p>
+                    <h3>Session Details:</h3>
+                    <ul>
+                        <li><strong>Subject:</strong> {booking.subject}</li>
+                        <li><strong>Teacher:</strong> {teacher_name}</li>
+                        <li><strong>Student:</strong> {student_name}</li>
+                        <li><strong>Scheduled Date & Time:</strong> {date_str}</li>
+                        <li><strong>Duration:</strong> {booking.duration_minutes} minutes</li>
+                        <li><strong>Location/Address:</strong> {booking.student_address or 'Not Provided'}</li>
+                    </ul>
+                    <p>Best regards,<br/>The Muallim Team</p>
+                </body>
+            </html>
+            """
+            text_message = f"Your Muallim session ({booking.subject}) on {date_str} has been confirmed. Location: {booking.student_address or 'Not Provided'}"
+
+        recipients = []
+        if student_email:
+            recipients.append(student_email)
+        if teacher_email:
+            recipients.append(teacher_email)
+            
+        if recipients:
+            try:
+                send_mail(
+                    subject=subject,
+                    message=text_message,
+                    from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@muallim.com'),
+                    recipient_list=recipients,
+                    html_message=html_message,
+                    fail_silently=True
+                )
+            except Exception as mail_err:
+                print(f"[Email Notification] Failed to send confirmation email: {mail_err}")
             
         return Response(BookingSerializer(booking, context={'request': request}).data)
 
@@ -219,10 +240,24 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             return Response({'detail': f'Cannot cancel booking with status: {booking.status}'}, status=status.HTTP_400_BAD_REQUEST)
         
         from decimal import Decimal
+        from django.conf import settings
+        
+        # Calculate lead time before scheduled session
+        time_diff = booking.scheduled_date - timezone.now()
+        is_before_24h = time_diff.total_seconds() > 24 * 3600
+        
         if user == booking.student:
-            booking.cancellation_fee = booking.amount * Decimal('0.25')
-            booking.refund_amount = booking.amount - booking.cancellation_fee
+            if is_before_24h:
+                # Full refund
+                booking.cancellation_fee = Decimal('0.00')
+                booking.refund_amount = booking.amount
+            else:
+                # Cancellation fee applies
+                fee_percent = getattr(settings, 'STUDENT_CANCEL_FEE_PERCENT', 25)
+                booking.cancellation_fee = booking.amount * Decimal(str(fee_percent)) / Decimal('100.00')
+                booking.refund_amount = booking.amount - booking.cancellation_fee
         else:
+            # Teacher cancels: always full refund to student
             booking.cancellation_fee = Decimal('0.00')
             booking.refund_amount = booking.amount
             
@@ -231,7 +266,15 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
         
         if hasattr(booking, 'payment'):
             payment = booking.payment
-            payment.payment_status = 'refunded_mock'
+            if user == booking.student and not is_before_24h:
+                # Payment is released to teacher (cancellation fee portion)
+                payment.payment_status = 'released_mock'
+                payment.amount = booking.cancellation_fee
+                payment.commission = booking.cancellation_fee * Decimal('0.12')
+                payment.teacher_earns = booking.cancellation_fee - payment.commission
+            else:
+                # Full refund to student
+                payment.payment_status = 'refunded_mock'
             payment.save()
             
         return Response(BookingSerializer(booking, context={'request': request}).data)
@@ -307,6 +350,43 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
         return Response(BookingSerializer(booking, context={'request': request}).data)
 
     @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def complete(self, request, pk=None):
+        booking = self.get_object()
+        user = request.user
+        
+        # Verify the current user is the teacher of this booking
+        if booking.teacher.user != user:
+            return Response({'detail': 'Only the assigned teacher can mark this session as completed.'}, status=status.HTTP_403_FORBIDDEN)
+            
+        if booking.is_disputed:
+            return Response({'detail': 'Cannot complete booking or release payout: This booking is currently disputed.'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        if booking.status not in ['approved', 'confirmed']:
+            if booking.status == 'completed':
+                return Response({'detail': 'This session is already marked as completed.'}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': f'Cannot mark booking with status {booking.status} as completed.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if booking.scheduled_date > timezone.now():
+            return Response({'detail': 'Cannot complete a booking before its scheduled start time.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        booking.status = 'completed'
+        booking.completed_at = timezone.now()
+
+        if not booking.session_started_at:
+            booking.session_started_at = booking.scheduled_date
+        if not booking.session_ended_at:
+            from datetime import timedelta
+            booking.session_ended_at = booking.session_started_at + timedelta(minutes=booking.duration_minutes)
+        # Release the main booking escrow payment
+        if hasattr(booking, 'payment'):
+            payment = booking.payment
+            payment.payment_status = 'released_mock'
+            payment.save()
+            
+        booking.save()
+        return Response(BookingSerializer(booking, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
     def pay_extra(self, request, pk=None):
         booking = self.get_object()
         user = request.user
@@ -323,4 +403,111 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             
         booking.extra_payment_status = 'completed'
         booking.save()
+        return Response(BookingSerializer(booking, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def report_teacher_no_show(self, request, pk=None):
+        booking = self.get_object()
+        user = request.user
+        
+        # Only the student can report teacher no-show
+        if booking.student != user:
+            return Response({'detail': 'Only the student can report a teacher no-show.'}, status=status.HTTP_403_FORBIDDEN)
+            
+        if booking.status not in ['approved', 'confirmed']:
+            return Response({'detail': f'Cannot report no-show for booking with status: {booking.status}'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if booking.scheduled_date > timezone.now():
+            return Response({'detail': 'Cannot report a no-show before the scheduled start time.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        from decimal import Decimal
+        booking.status = 'no_show'
+        booking.no_show_by = 'teacher'
+        booking.refund_amount = booking.amount
+        booking.cancellation_fee = Decimal('0.00')
+        booking.save()
+        
+        # Reputation penalty for teacher: deduct 15 points
+        teacher = booking.teacher
+        teacher.reputation_score = max(0, teacher.reputation_score - 15)
+        teacher.save()
+        
+        if hasattr(booking, 'payment'):
+            payment = booking.payment
+            payment.payment_status = 'refunded_mock'
+            payment.save()
+            
+        return Response(BookingSerializer(booking, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def report_student_no_show(self, request, pk=None):
+        booking = self.get_object()
+        user = request.user
+        
+        # Only the assigned teacher can report student no-show
+        if booking.teacher.user != user:
+            return Response({'detail': 'Only the teacher can report a student no-show.'}, status=status.HTTP_403_FORBIDDEN)
+            
+        if booking.status not in ['approved', 'confirmed']:
+            return Response({'detail': f'Cannot report no-show for booking with status: {booking.status}'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if booking.scheduled_date > timezone.now():
+            return Response({'detail': 'Cannot report a no-show before the scheduled start time.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        from decimal import Decimal
+        booking.status = 'no_show'
+        booking.no_show_by = 'student'
+        booking.cancellation_fee = booking.amount
+        booking.refund_amount = Decimal('0.00')
+        booking.save()
+        
+        # Release payment to teacher
+        if hasattr(booking, 'payment'):
+            payment = booking.payment
+            payment.payment_status = 'released_mock'
+            payment.save()
+            
+        return Response(BookingSerializer(booking, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def admin_override_no_show(self, request, pk=None):
+        booking = self.get_object()
+        user = request.user
+        
+        # Only admin/staff can override
+        if not (user.is_staff or user.is_superuser):
+            return Response({'detail': 'Only administrators can override a student no-show outcome.'}, status=status.HTTP_403_FORBIDDEN)
+            
+        if booking.status != 'no_show' or booking.no_show_by != 'student':
+            return Response({'detail': 'Can only override booking status when it is a student no-show.'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        from decimal import Decimal
+        booking.refund_amount = booking.amount
+        booking.cancellation_fee = Decimal('0.00')
+        booking.save()
+        
+        # Refund student instead
+        if hasattr(booking, 'payment'):
+            payment = booking.payment
+            payment.payment_status = 'refunded_mock'
+            # Reset values to original for reference
+            payment.amount = booking.amount
+            payment.commission = Decimal('0.00')
+            payment.teacher_earns = Decimal('0.00')
+            payment.save()
+            
+        return Response(BookingSerializer(booking, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def admin_toggle_dispute(self, request, pk=None):
+        booking = self.get_object()
+        user = request.user
+        
+        # Only admin/staff can toggle dispute
+        if not (user.is_staff or user.is_superuser):
+            return Response({'detail': 'Only administrators can flag or resolve disputes.'}, status=status.HTTP_403_FORBIDDEN)
+            
+        booking.is_disputed = not booking.is_disputed
+        booking.save()
+        
         return Response(BookingSerializer(booking, context={'request': request}).data)

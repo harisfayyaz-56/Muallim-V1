@@ -10,6 +10,7 @@ export function mapProfileToTeacher(profile: TeacherProfile): any {
     headline: profile.headline || profile.qualifications || '',
     bio: profile.bio || '',
     rating: profile.rating || 5.0,
+    reputationScore: profile.reputation_score ?? 100,
     reviewsCount: profile.total_reviews || 0,
     location: profile.location || 'Dubai, UAE',
     languages: profile.tags ? profile.tags.split(',').map(t => t.trim()).filter(Boolean) : (profile.languages ? profile.languages.split(',').map(t => t.trim()).filter(Boolean) : ['English']),
