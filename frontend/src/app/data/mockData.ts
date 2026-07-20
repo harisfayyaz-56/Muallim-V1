@@ -17,6 +17,7 @@ export interface Teacher {
   languages: string[];
   joinedDate: string;
   responseTime: string;
+  reputationScore: number;
 }
 
 export interface Review {

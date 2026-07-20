@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { Star, MapPin, Clock, CheckCircle } from 'lucide-react';
+import { Star, MapPin, Shield, CheckCircle } from 'lucide-react';
 import type { Teacher } from '../data/mockData';
 
 interface TeacherCardProps {
@@ -76,8 +76,8 @@ export function TeacherCard({ teacher, compact = false }: TeacherCardProps) {
 
             <div className="flex items-center justify-between mt-4 pt-4 border-t border-[rgba(13,27,42,0.06)]">
               <div className="flex items-center gap-1 text-[#9CA3AF] text-xs">
-                <Clock className="w-3.5 h-3.5" />
-                {teacher.responseTime}
+                <Shield className="w-3.5 h-3.5 text-[#C8962A]" />
+                <span>{teacher.reputationScore}% reputation</span>
               </div>
               <div className="text-xs text-[#9CA3AF]">
                 {teacher.studentsCount} students

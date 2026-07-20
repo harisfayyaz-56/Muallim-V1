@@ -327,10 +327,6 @@ export function TeacherProfilePage() {
                       <Globe className="w-4 h-4" />
                       {teacher.languages.join(' · ')}
                     </div>
-                    <div className="flex items-center gap-1.5 text-[#9CA3AF] text-sm">
-                      <Clock className="w-4 h-4" />
-                      Responds {teacher.responseTime.toLowerCase()}
-                    </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -419,10 +415,6 @@ export function TeacherProfilePage() {
                   <div className="bg-[#F8F6F1] rounded-xl p-4">
                     <p className="text-[#9CA3AF] text-xs mb-1">Languages</p>
                     <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{teacher.languages.join(', ')}</p>
-                  </div>
-                  <div className="bg-[#F8F6F1] rounded-xl p-4">
-                    <p className="text-[#9CA3AF] text-xs mb-1">Response time</p>
-                    <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{teacher.responseTime}</p>
                   </div>
                   <div className="bg-[#F8F6F1] rounded-xl p-4">
                     <p className="text-[#9CA3AF] text-xs mb-1">Sessions completed</p>
