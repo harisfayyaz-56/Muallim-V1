@@ -216,7 +216,9 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
         if booking.status != 'pending':
             return Response({'detail': f'Cannot reject booking with status: {booking.status}'}, status=status.HTTP_400_BAD_REQUEST)
         
+        reason = request.data.get('reason', '')
         booking.status = 'rejected'
+        booking.rejection_reason = reason
         booking.save()
         
         if hasattr(booking, 'payment'):

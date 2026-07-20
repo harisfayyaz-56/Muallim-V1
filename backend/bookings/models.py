@@ -45,6 +45,7 @@ class Booking(models.Model):
     student_address = models.TextField(blank=True, null=True, help_text="Address of the student for In-Person lessons")
     meeting_link = models.URLField(blank=True, null=True, help_text="Zoom/Google Meet link")
     notes = models.TextField(blank=True, null=True)
+    rejection_reason = models.TextField(blank=True, null=True, help_text="Reason why the booking was rejected by the teacher")
     
     # Session start/end confirmations and timing
     session_start_tutor = models.DateTimeField(blank=True, null=True)
@@ -91,6 +92,8 @@ class Booking(models.Model):
         
         if self.status == 'completed' or (old_status == 'completed' and self.status != 'completed'):
             teacher = self.teacher
+            if self.status == 'completed' and old_status != 'completed':
+                teacher.reputation_score = min(100, teacher.reputation_score + 10)
             teacher.lessons_completed = Booking.objects.filter(teacher=teacher, status='completed').count()
             teacher.students_count = Booking.objects.filter(teacher=teacher, status='completed').values('student').distinct().count()
             teacher.save()

@@ -22,7 +22,7 @@ class BookingSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'student', 'teacher_id', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
             'student_name', 'student_avatar', 'subject', 'description', 'scheduled_date',
-            'duration_minutes', 'status', 'amount', 'meeting_link', 'notes', 'created_at', 'updated_at',
+            'duration_minutes', 'status', 'amount', 'meeting_link', 'notes', 'rejection_reason', 'created_at', 'updated_at',
             'payment_status', 'payment_method', 'payment_transaction_id', 'tutoring_mode', 'student_address',
             'session_start_tutor', 'session_start_student', 'session_started_at',
             'session_end_tutor', 'session_end_student', 'session_ended_at',
@@ -31,7 +31,7 @@ class BookingSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             'id', 'student', 'status', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
-            'student_name', 'student_avatar', 'meeting_link', 'created_at', 'updated_at',
+            'student_name', 'student_avatar', 'meeting_link', 'rejection_reason', 'created_at', 'updated_at',
             'payment_status', 'payment_method', 'payment_transaction_id',
             'session_start_tutor', 'session_start_student', 'session_started_at',
             'session_end_tutor', 'session_end_student', 'session_ended_at',

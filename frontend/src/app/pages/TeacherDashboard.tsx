@@ -76,6 +76,7 @@ export function TeacherDashboard() {
           payoutStatus: b.payout_status,
           description: b.description,
           notes: b.notes,
+          rejectionReason: b.rejection_reason,
         };
 
         if (b.status === 'rejected') {
@@ -127,10 +128,13 @@ export function TeacherDashboard() {
   };
 
   const handleReject = async (bookingId: number) => {
+    const reason = window.prompt('Please enter a reason for rejecting this session:');
+    if (reason === null) return;
+
     const token = localStorage.getItem('muallim_access_token');
     if (!token) return;
     try {
-      await rejectBooking(token, bookingId);
+      await rejectBooking(token, bookingId, reason);
       await fetchBookings(token, teacherTimezone);
     } catch (err: any) {
       alert(err.message || 'Failed to reject booking.');
@@ -312,9 +316,8 @@ export function TeacherDashboard() {
                 <button
                   key={tab}
                   onClick={() => setActiveTab(tab)}
-                  className={`px-5 py-3 text-sm capitalize transition-colors duration-150 border-b-2 -mb-px ${
-                    activeTab === tab ? 'border-[#C8962A] text-white' : 'border-transparent text-white/50 hover:text-white/80'
-                  }`}
+                  className={`px-5 py-3 text-sm capitalize transition-colors duration-150 border-b-2 -mb-px ${activeTab === tab ? 'border-[#C8962A] text-white' : 'border-transparent text-white/50 hover:text-white/80'
+                    }`}
                   style={{ fontWeight: activeTab === tab ? 600 : 400 }}
                 >
                   {tab}
@@ -365,7 +368,7 @@ export function TeacherDashboard() {
                   <div className="flex items-end gap-4 h-36">
                     {earningsData.map(d => (
                       <div key={d.month} className="flex-1 flex flex-col items-center gap-2">
-                        <div className="text-[#9CA3AF] text-xs">AED {(d.amount/1000).toFixed(1)}k</div>
+                        <div className="text-[#9CA3AF] text-xs">AED {(d.amount / 1000).toFixed(1)}k</div>
                         <div
                           className="w-full rounded-t-lg transition-all"
                           style={{
@@ -437,7 +440,7 @@ export function TeacherDashboard() {
                               <span style={{ fontWeight: 600 }}>Addr:</span> {s.studentAddress}
                             </p>
                           )}
-                          
+
                           {(s.realStatus === 'approved' || s.realStatus === 'confirmed') && (
                             <div className="pt-2 border-t border-[rgba(13,27,42,0.04)] mt-2 flex flex-col gap-1">
                               {!s.sessionStartedAt ? (
@@ -512,11 +515,10 @@ export function TeacherDashboard() {
                     <button
                       key={subTab}
                       onClick={() => setSessionSubTab(subTab)}
-                      className={`px-3 py-1.5 rounded-lg text-xs capitalize transition-colors ${
-                        sessionSubTab === subTab
+                      className={`px-3 py-1.5 rounded-lg text-xs capitalize transition-colors ${sessionSubTab === subTab
                           ? 'bg-white text-[#0D1B2A] shadow-sm'
                           : 'text-[#9CA3AF]'
-                      }`}
+                        }`}
                       style={{ fontWeight: sessionSubTab === subTab ? 600 : 400 }}
                     >
                       {subTab}
@@ -538,11 +540,10 @@ export function TeacherDashboard() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{session.subject}</p>
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                            session.tutoringMode === 'in_person'
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${session.tutoringMode === 'in_person'
                               ? 'bg-purple-100 text-purple-800'
                               : 'bg-blue-100 text-blue-800'
-                          }`}>
+                            }`}>
                             {session.tutoringMode === 'in_person' ? 'In-Person' : 'Remote'}
                           </span>
                           {session.realStatus === 'pending' && (
@@ -668,7 +669,7 @@ export function TeacherDashboard() {
                               </button>
                             </>
                           )}
-                           {['approved', 'confirmed'].includes(session.realStatus) && (
+                          {['approved', 'confirmed'].includes(session.realStatus) && (
                             <>
                               <button
                                 onClick={() => handleCompleteBooking(Number(session.id))}
@@ -744,7 +745,7 @@ export function TeacherDashboard() {
                     <Settings className="w-3.5 h-3.5" /> Manage in Settings
                   </Link>
                 </div>
-                
+
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 p-6">
                   {DAYS.map(day => {
                     const slots = availabilityGrid[day] || [];
@@ -821,11 +822,10 @@ export function TeacherDashboard() {
                     <h3 className="font-semibold text-lg" style={{ fontFamily: 'Fraunces, serif' }}>
                       {selectedSession.subject}
                     </h3>
-                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
-                      selectedSession.tutoringMode === 'in_person'
+                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${selectedSession.tutoringMode === 'in_person'
                         ? 'bg-purple-500/20 text-purple-300'
                         : 'bg-blue-500/20 text-blue-300'
-                    }`}>
+                      }`}>
                       {selectedSession.tutoringMode === 'in_person' ? 'In-Person' : 'Remote'}
                     </span>
                   </div>
@@ -840,17 +840,16 @@ export function TeacherDashboard() {
               <div className="grid grid-cols-2 gap-4 bg-[#F8F6F1] p-4 rounded-xl border border-[rgba(13,27,42,0.03)]">
                 <div>
                   <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Status</span>
-                  <span className={`inline-block mt-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                    selectedSession.realStatus === 'pending'
+                  <span className={`inline-block mt-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${selectedSession.realStatus === 'pending'
                       ? 'bg-amber-100 text-amber-800 animate-pulse'
                       : selectedSession.realStatus === 'approved'
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : selectedSession.realStatus === 'rejected'
-                      ? 'bg-red-100 text-red-800'
-                      : selectedSession.realStatus === 'completed'
-                      ? 'bg-green-100 text-green-800'
-                      : 'bg-gray-100 text-gray-800'
-                  }`}>
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : selectedSession.realStatus === 'rejected'
+                          ? 'bg-red-100 text-red-800'
+                          : selectedSession.realStatus === 'completed'
+                            ? 'bg-green-100 text-green-800'
+                            : 'bg-gray-100 text-gray-800'
+                    }`}>
                     {selectedSession.realStatus === 'pending' ? 'PENDING APPROVAL' : selectedSession.realStatus.toUpperCase()}
                   </span>
                 </div>
@@ -927,9 +926,8 @@ export function TeacherDashboard() {
                     {selectedSession.extraAmount > 0 && (
                       <div className="pt-1.5 mt-1.5 border-t border-gray-200/60 flex justify-between items-center">
                         <span><span className="font-semibold text-gray-500">Overtime Fee:</span> AED {selectedSession.extraAmount.toFixed(2)}</span>
-                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                          selectedSession.extraPaymentStatus === 'completed' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                        }`}>
+                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${selectedSession.extraPaymentStatus === 'completed' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                          }`}>
                           {selectedSession.extraPaymentStatus === 'completed' ? 'Paid' : 'Pending Payment'}
                         </span>
                       </div>
