@@ -498,7 +498,7 @@ class UserManagementTests(TestCase):
         future_date_str = '2028-06-20' # A Tuesday
         slots_url = f'/api/teacher/{self.teacher.id}/slots/'
         
-        # 30-min query should return exactly 1 slot (10:00)
+        # 30-min query: only the 30-min block (10:00-10:30) matches. Returns 1 slot.
         resp_30 = self.client.get(slots_url, {'date': future_date_str, 'duration': '30'})
         self.assertEqual(resp_30.status_code, status.HTTP_200_OK)
         slots_30 = resp_30.data['slots']
@@ -582,6 +582,7 @@ class UserManagementTests(TestCase):
         self.assertEqual(len(resp_60_after.data['slots']), 1)
         self.assertEqual(resp_60_after.data['slots'][0]['time'], '11:00')
 
+        # 30-min query: only the two 30-min blocks (12:00-13:00 merged) match. Returns 2 slots.
         resp_30_after = self.client.get(slots_url, {'date': future_date_str, 'duration': '30'})
         slots_30 = resp_30_after.data['slots']
         self.assertEqual(len(slots_30), 2)
