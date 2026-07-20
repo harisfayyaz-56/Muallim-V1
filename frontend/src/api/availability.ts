@@ -161,10 +161,14 @@ export const approveBooking = async (token: string, bookingId: number): Promise<
   return response.json();
 };
 
-export const rejectBooking = async (token: string, bookingId: number): Promise<any> => {
+export const rejectBooking = async (token: string, bookingId: number, reason?: string): Promise<any> => {
   const response = await fetch(`${API_BASE}/bookings/${bookingId}/reject/`, {
     method: 'POST',
-    headers: authHeaders(token),
+    headers: {
+      ...authHeaders(token),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ reason }),
   });
   if (!response.ok) {
     const err = await response.json().catch(() => ({}));

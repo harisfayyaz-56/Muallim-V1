@@ -51,6 +51,7 @@ ENV/
 # Django
 db.sqlite3
 db.sqlite3-journal
+backend/media/
 /media
 /staticfiles
 /static
