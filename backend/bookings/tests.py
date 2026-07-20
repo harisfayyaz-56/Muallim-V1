@@ -189,11 +189,13 @@ class BookingWorkflowTests(TestCase):
             transaction_id='tx_124'
         )
 
-        response = self.client.post(f'/api/bookings/{booking2.id}/reject/')
+        response = self.client.post(f'/api/bookings/{booking2.id}/reject/', {'reason': 'Schedule conflict'}, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         booking2.refresh_from_db()
         payment2.refresh_from_db()
         self.assertEqual(booking2.status, 'rejected')
+        self.assertEqual(booking2.rejection_reason, 'Schedule conflict')
+        self.assertEqual(response.data['rejection_reason'], 'Schedule conflict')
         self.assertEqual(payment2.payment_status, 'refunded_mock')
 
     def test_availability_released_on_rejection(self):
@@ -872,6 +874,61 @@ class CancellationAndNoShowTests(TestCase):
         self.assertEqual(response.data['upcoming_sessions'], 1)
         self.assertEqual(float(response.data['total_earnings']), 88.0)  # 100 * 0.88
         self.assertEqual(float(response.data['monthly_earnings']), 88.0)
+
+    def test_reputation_score_on_complete_and_no_show(self):
+        # Initial score is 100
+        self.assertEqual(self.teacher.reputation_score, 100)
+
+        # 1. Deduct 15 for teacher no-show
+        from django.utils import timezone
+        booking = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Lesson',
+            scheduled_date=timezone.now() - timedelta(hours=1),
+            duration_minutes=60,
+            amount=100.00,
+            status='approved',
+            tutoring_mode='remote'
+        )
+        self.client.force_authenticate(user=self.student_user)
+        response = self.client.post(f'/api/bookings/{booking.id}/report_teacher_no_show/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.teacher.refresh_from_db()
+        self.assertEqual(self.teacher.reputation_score, 85)
+
+        # 2. Complete a session to add 10 (85 + 10 = 95)
+        booking2 = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Lesson',
+            scheduled_date=timezone.now() - timedelta(hours=1),
+            duration_minutes=60,
+            amount=100.00,
+            status='approved',
+            tutoring_mode='remote'
+        )
+        booking2.status = 'completed'
+        booking2.save()
+        self.teacher.refresh_from_db()
+        self.assertEqual(self.teacher.reputation_score, 95)
+
+        # 3. Complete another session to add 10 (95 + 10 = 105 -> capped at 100)
+        booking3 = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Lesson',
+            scheduled_date=timezone.now() - timedelta(hours=1),
+            duration_minutes=60,
+            amount=100.00,
+            status='approved',
+            tutoring_mode='remote'
+        )
+        booking3.status = 'completed'
+        booking3.save()
+        self.teacher.refresh_from_db()
+        self.assertEqual(self.teacher.reputation_score, 100)
+
 
 
 
