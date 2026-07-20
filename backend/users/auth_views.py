@@ -123,7 +123,15 @@ class RegisterView(APIView):
             timezone = 'Asia/Dubai'
         profile = UserProfile.objects.create(user=user, timezone=timezone)
 
-        email_info = self._send_verification_email(user, request)
+        # Generate OTP code
+        from django.utils.crypto import get_random_string
+        from django.utils import timezone as django_timezone
+        otp = get_random_string(length=6, allowed_chars='0123456789')
+        profile.email_otp = otp
+        profile.otp_created_at = django_timezone.now()
+        profile.save()
+
+        email_info = self._send_verification_email(user, otp, request)
 
         resp_data = {
             'detail': 'User created. Verification email sent.',
@@ -134,51 +142,52 @@ class RegisterView(APIView):
         
         if not email_info['sent'] and settings.DEBUG:
             resp_data['verify_url'] = email_info['verify_url']
+            resp_data['otp'] = email_info['otp']
 
         return Response(resp_data, status=status.HTTP_201_CREATED)
 
-    def _send_verification_email(self, user, request):
+    def _send_verification_email(self, user, otp, request):
         token = default_token_generator.make_token(user)
         uid = urlsafe_base64_encode(force_bytes(user.pk))
         frontend_domain = os.environ.get('FRONTEND_DOMAIN', 'http://localhost:3000')
         verify_url = f"{frontend_domain}/verify-email?uid={uid}&token={token}"
         
-        print(f"\n[EMAIL VERIFICATION] Verification link generated:\n{verify_url}\n")
+        print(f"\n[EMAIL VERIFICATION] Verification link generated:\n{verify_url}")
+        print(f"[EMAIL VERIFICATION] Verification OTP code generated:\n{otp}\n")
         
         email_host_user = os.environ.get('EMAIL_HOST_USER', '')
         smtp_configured = email_host_user and email_host_user != 'your-gmail@gmail.com'
         
         if not smtp_configured:
             print("[EMAIL VERIFICATION] SMTP credentials not configured. Skipping send_mail and using console fallback.")
-            return {'sent': False, 'verify_url': verify_url}
+            return {'sent': False, 'verify_url': verify_url, 'otp': otp}
             
         try:
             html_message = f"""
             <html>
                 <body>
                     <h2>Welcome to Muallim!</h2>
-                    <p>Please verify your email by clicking the link below:</p>
-                    <a href="{verify_url}" style="padding: 10px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 5px;">
-                        Verify Email
-                    </a>
-                    <p>Or copy this link: {verify_url}</p>
-                    <p>This link will expire in 24 hours.</p>
+                    <p>Please verify your email by entering the code below on the verification screen:</p>
+                    <div style="font-size: 24px; font-weight: bold; letter-spacing: 4px; padding: 10px 15px; background-color: #f1f1f1; display: inline-block; border-radius: 5px; color: #0D1B2A; margin: 10px 0;">
+                        {otp}
+                    </div>
+                    <p>This code will expire in 24 hours.</p>
                 </body>
             </html>
             """
             
             send_mail(
                 subject='Verify your Muallim Account',
-                message=f'Please verify your email by visiting: {verify_url}',
+                message=f'Your Muallim verification code is: {otp}',
                 from_email=None,
                 recipient_list=[user.email],
                 html_message=html_message,
                 fail_silently=False,
             )
-            return {'sent': True, 'verify_url': verify_url}
+            return {'sent': True, 'verify_url': verify_url, 'otp': otp}
         except Exception as e:
             print(f"Error sending verification email: {str(e)}")
-            return {'sent': False, 'verify_url': verify_url}
+            return {'sent': False, 'verify_url': verify_url, 'otp': otp}
 
 
 class ResendVerificationEmailView(APIView):
@@ -197,22 +206,31 @@ class ResendVerificationEmailView(APIView):
             if profile.email_verified:
                 return Response({'detail': 'Email already verified'}, status=status.HTTP_200_OK)
             
+            # Generate new OTP
+            from django.utils.crypto import get_random_string
+            from django.utils import timezone as django_timezone
+            otp = get_random_string(length=6, allowed_chars='0123456789')
+            profile.email_otp = otp
+            profile.otp_created_at = django_timezone.now()
+            profile.save()
+
             token = default_token_generator.make_token(user)
             uid = urlsafe_base64_encode(force_bytes(user.pk))
             frontend_domain = os.environ.get('FRONTEND_DOMAIN', 'http://localhost:3000')
             verify_url = f"{frontend_domain}/verify-email?uid={uid}&token={token}"
             
-            print(f"\n[EMAIL VERIFICATION RESEND] Verification link generated:\n{verify_url}\n")
+            print(f"\n[EMAIL VERIFICATION RESEND] Verification link generated:\n{verify_url}")
+            print(f"[EMAIL VERIFICATION RESEND] Verification OTP code generated:\n{otp}\n")
             
             html_message = f"""
             <html>
                 <body>
                     <h2>Verify your Muallim Account</h2>
-                    <p>Please verify your email by clicking the link below:</p>
-                    <a href="{verify_url}" style="padding: 10px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 5px;">
-                        Verify Email
-                    </a>
-                    <p>Or copy this link: {verify_url}</p>
+                    <p>Please verify your email by entering the code below on the verification screen:</p>
+                    <div style="font-size: 24px; font-weight: bold; letter-spacing: 4px; padding: 10px 15px; background-color: #f1f1f1; display: inline-block; border-radius: 5px; color: #0D1B2A; margin: 10px 0;">
+                        {otp}
+                    </div>
+                    <p>This code will expire in 24 hours.</p>
                 </body>
             </html>
             """
@@ -226,7 +244,7 @@ class ResendVerificationEmailView(APIView):
                 try:
                     send_mail(
                         subject='Verify your Muallim Account',
-                        message=f'Please verify your email by visiting: {verify_url}',
+                        message=f'Your Muallim verification code is: {otp}',
                         from_email=None,
                         recipient_list=[user.email],
                         html_message=html_message,
@@ -245,6 +263,7 @@ class ResendVerificationEmailView(APIView):
             
             if not email_sent and settings.DEBUG:
                 resp_data['verify_url'] = verify_url
+                resp_data['otp'] = otp
 
             return Response(resp_data, status=status.HTTP_200_OK)
         except User.DoesNotExist:
@@ -260,9 +279,67 @@ class VerifyEmailView(APIView):
         return self._verify(uidb64, token)
 
     def post(self, request):
+        email = request.data.get('email')
+        otp = request.data.get('otp')
+
+        if email and otp:
+            return self._verify_otp(email, otp)
+
         uidb64 = request.data.get('uid')
         token = request.data.get('token')
         return self._verify(uidb64, token)
+
+    def _verify_otp(self, email, otp):
+        email = email.strip().lower()
+        otp = otp.strip()
+        try:
+            user = User.objects.get(email__iexact=email)
+            profile = user.profile
+        except Exception:
+            return Response({'detail': 'Invalid email or verification code'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if profile.email_verified:
+            refresh = RefreshToken.for_user(user)
+            return Response({
+                'detail': 'Email verified successfully',
+                'email_verified': True,
+                'access': str(refresh.access_token),
+                'refresh': str(refresh),
+                'user': {
+                    'id': user.id,
+                    'email': user.email,
+                    'first_name': user.first_name,
+                    'last_name': user.last_name,
+                    'username': user.username
+                }
+            }, status=status.HTTP_200_OK)
+
+        if not profile.email_otp or profile.email_otp != otp:
+            return Response({'detail': 'Invalid verification code'}, status=status.HTTP_400_BAD_REQUEST)
+
+        from django.utils import timezone as django_timezone
+        from datetime import timedelta
+        if profile.otp_created_at and django_timezone.now() > profile.otp_created_at + timedelta(hours=24):
+            return Response({'detail': 'Verification code has expired'}, status=status.HTTP_400_BAD_REQUEST)
+
+        profile.email_verified = True
+        profile.email_otp = None
+        profile.save(update_fields=['email_verified', 'email_otp'])
+
+        refresh = RefreshToken.for_user(user)
+        return Response({
+            'detail': 'Email verified successfully',
+            'email_verified': True,
+            'access': str(refresh.access_token),
+            'refresh': str(refresh),
+            'user': {
+                'id': user.id,
+                'email': user.email,
+                'first_name': user.first_name,
+                'last_name': user.last_name,
+                'username': user.username
+            }
+        }, status=status.HTTP_200_OK)
 
     def _verify(self, uidb64, token):
         try:
