@@ -52,7 +52,7 @@ class TeacherOrderingFilter(drf_filters.OrderingFilter):
             from django.db.models.functions import Coalesce, Least
             queryset = queryset.annotate(
                 relevance_score=ExpressionWrapper(
-                    F('rating') + (Coalesce(Least(10.0, F('lessons_completed')), 0.0) / 10.0),
+                    (0.7 * Coalesce(F('rating'), 0.0)) + (0.3 * Coalesce(F('lessons_completed'), 0.0)),
                     output_field=FloatField()
                 )
             )

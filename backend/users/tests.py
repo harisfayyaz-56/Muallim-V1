@@ -120,9 +120,9 @@ class TeacherRelevanceSortingTests(TestCase):
 
     def test_relevance_sorting_formula(self):
         # Create 3 teachers with different ratings and completed lessons
-        # Teacher A: rating=5.0, lessons_completed=0 -> score = 5.0
-        # Teacher B: rating=4.8, lessons_completed=50 -> score = 4.8 + 10/10.0 = 5.8
-        # Teacher C: rating=4.9, lessons_completed=10 -> score = 4.9 + 10/10.0 = 5.9
+        # Teacher A: rating=5.0, lessons_completed=0 -> score = 0.7*5.0 + 0.3*0 = 3.5
+        # Teacher B: rating=4.8, lessons_completed=50 -> score = 0.7*4.8 + 0.3*50 = 18.36
+        # Teacher C: rating=4.9, lessons_completed=10 -> score = 0.7*4.9 + 0.3*10 = 6.43
         from users.models import Teacher, UserProfile
         from django.contrib.auth.models import User
 
@@ -158,18 +158,18 @@ class TeacherRelevanceSortingTests(TestCase):
         response = self.client.get('/api/teacher/', {'ordering': 'relevance'})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         
-        # Results should be in order: C (5.9), B (5.8), A (5.0)
+        # Results should be in order: B (18.36), C (6.43), A (3.5)
         results = response.data['results']
         self.assertEqual(len(results), 3)
-        self.assertEqual(results[0]['id'], t_c.id)
-        self.assertEqual(results[1]['id'], t_b.id)
+        self.assertEqual(results[0]['id'], t_b.id)
+        self.assertEqual(results[1]['id'], t_c.id)
         self.assertEqual(results[2]['id'], t_a.id)
 
         # Query default ordering (should default to relevance)
         response_default = self.client.get('/api/teacher/')
         self.assertEqual(response_default.status_code, status.HTTP_200_OK)
         results_default = response_default.data['results']
-        self.assertEqual(results_default[0]['id'], t_c.id)
-        self.assertEqual(results_default[1]['id'], t_b.id)
+        self.assertEqual(results_default[0]['id'], t_b.id)
+        self.assertEqual(results_default[1]['id'], t_c.id)
         self.assertEqual(results_default[2]['id'], t_a.id)
 
