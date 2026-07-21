@@ -76,6 +76,9 @@ class Teacher(models.Model):
     experience_level = models.CharField(max_length=20, choices=EXPERIENCE_LEVEL_CHOICES)
     subjects = models.CharField(max_length=500, help_text="Subjects taught, comma-separated")
     categories = models.CharField(max_length=500, blank=True, default="", help_text="Skill categories, comma-separated")
+    subject_prices = models.JSONField(default=dict, blank=True)
+    min_price = models.DecimalField(max_digits=8, decimal_places=2, default=0.00, validators=[MinValueValidator(0)])
+    max_price = models.DecimalField(max_digits=8, decimal_places=2, default=0.00, validators=[MinValueValidator(0)])
     languages = models.CharField(max_length=255, help_text="Languages spoken, comma-separated")
     tags = models.CharField(max_length=500, blank=True, default="", help_text="Custom skill tags, comma-separated")
     is_verified = models.BooleanField(default=False)
@@ -120,6 +123,38 @@ class Teacher(models.Model):
             self.is_verified = True
         else:
             self.is_verified = False
+
+        # Recalculate min_price and max_price based on subject_prices and active subjects/categories
+        active_items = set()
+        if self.categories:
+            active_items.update([c.strip() for c in self.categories.split(',') if c.strip()])
+        if self.subjects:
+            active_items.update([s.strip() for s in self.subjects.split(',') if s.strip()])
+        
+        prices = []
+        if isinstance(self.subject_prices, dict):
+            # Clean keys
+            cleaned_prices = {k.strip(): v for k, v in self.subject_prices.items() if v is not None}
+            self.subject_prices = cleaned_prices
+            
+            for item in active_items:
+                price_val = cleaned_prices.get(item)
+                if price_val is not None:
+                    try:
+                        prices.append(float(price_val))
+                    except (ValueError, TypeError):
+                        pass
+        
+        for item in active_items:
+            if not isinstance(self.subject_prices, dict) or item not in self.subject_prices:
+                prices.append(float(self.hourly_rate))
+                
+        if not prices:
+            prices.append(float(self.hourly_rate))
+            
+        from decimal import Decimal
+        self.min_price = Decimal(str(round(min(prices), 2)))
+        self.max_price = Decimal(str(round(max(prices), 2)))
 
         super().save(*args, **kwargs)
 
