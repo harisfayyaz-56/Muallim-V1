@@ -16,6 +16,7 @@ class BookingSerializer(serializers.ModelSerializer):
     payment_method = serializers.SerializerMethodField()
     payment_transaction_id = serializers.SerializerMethodField()
     is_reviewed = serializers.SerializerMethodField()
+    rating = serializers.SerializerMethodField()
 
     class Meta:
         model = Booking
@@ -27,7 +28,7 @@ class BookingSerializer(serializers.ModelSerializer):
             'session_start_tutor', 'session_start_student', 'session_started_at',
             'session_end_tutor', 'session_end_student', 'session_ended_at',
             'extra_amount', 'extra_payment_status', 'cancellation_fee', 'refund_amount', 'payout_status', 'is_reviewed',
-            'is_disputed', 'no_show_by'
+            'is_disputed', 'no_show_by', 'rating'
         ]
         read_only_fields = [
             'id', 'student', 'status', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
@@ -35,7 +36,7 @@ class BookingSerializer(serializers.ModelSerializer):
             'payment_status', 'payment_method', 'payment_transaction_id',
             'session_start_tutor', 'session_start_student', 'session_started_at',
             'session_end_tutor', 'session_end_student', 'session_ended_at',
-            'extra_amount', 'extra_payment_status', 'cancellation_fee', 'refund_amount', 'payout_status', 'is_reviewed', 'is_disputed', 'no_show_by'
+            'extra_amount', 'extra_payment_status', 'cancellation_fee', 'refund_amount', 'payout_status', 'is_reviewed', 'is_disputed', 'no_show_by', 'rating'
         ]
 
     def get_teacher_id_read(self, obj):
@@ -72,6 +73,11 @@ class BookingSerializer(serializers.ModelSerializer):
 
     def get_is_reviewed(self, obj):
         return hasattr(obj, 'review')
+
+    def get_rating(self, obj):
+        if hasattr(obj, 'review'):
+            return obj.review.rating
+        return None
 
     def validate_teacher_id(self, value):
         try:
