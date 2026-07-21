@@ -140,7 +140,7 @@ class RegisterView(APIView):
             'email_sent': email_info['sent']
         }
         
-        if not email_info['sent'] and settings.DEBUG:
+        if settings.DEBUG:
             resp_data['verify_url'] = email_info['verify_url']
             resp_data['otp'] = email_info['otp']
 
