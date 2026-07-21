@@ -43,20 +43,7 @@ export function SearchPage() {
   useEffect(() => {
     (async () => {
       try {
-        const token = localStorage.getItem('muallim_access_token');
-        let cats;
-        try {
-          cats = await getTeacherCategories(token || undefined);
-        } catch (err) {
-          if (token) {
-            console.warn('Fetching categories failed, retrying anonymously...', err);
-            localStorage.removeItem('muallim_access_token');
-            localStorage.removeItem('muallim_refresh_token');
-            cats = await getTeacherCategories(undefined);
-          } else {
-            throw err;
-          }
-        }
+        const cats = await getTeacherCategories();
         setCategories(cats);
       } catch (err) {
         console.error('Error fetching categories:', err);
