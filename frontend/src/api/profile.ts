@@ -212,6 +212,9 @@ export interface TeacherProfile {
   avatar?: string;
   location?: string;
   session_duration?: '30' | '60';
+  subject_prices?: Record<string, number | string>;
+  min_price?: number;
+  max_price?: number;
 }
 
 /**
