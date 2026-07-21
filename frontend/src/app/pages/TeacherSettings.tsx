@@ -24,6 +24,7 @@ export function TeacherSettings() {
   const [newSkill, setNewSkill] = useState('');
   const [newTag, setNewTag] = useState('');
   const [hourlyRate, setHourlyRate] = useState(100);
+  const [subjectPrices, setSubjectPrices] = useState<Record<string, number>>({});
   const [form, setForm] = useState({ headline: '', bio: '' });
   const [experienceLevel, setExperienceLevel] = useState('intermediate');
   const [saved, setSaved] = useState(false);
@@ -142,6 +143,7 @@ export function TeacherSettings() {
           const languagesStr = tProfile.tags || tProfile.languages || '';
           setTags(languagesStr ? languagesStr.split(',').map(t => t.trim()).filter(Boolean) : []);
           setHourlyRate(Number(tProfile.hourly_rate));
+          setSubjectPrices((tProfile.subject_prices as any) || {});
           setExperienceLevel(tProfile.experience_level || 'intermediate');
           setProfileStatus(tProfile.status || 'pending');
           setRejectionReason(tProfile.rejection_reason || '');
@@ -250,6 +252,7 @@ export function TeacherSettings() {
       headline: form.headline || 'Tutor',
       qualifications: form.headline || 'Tutor',
       hourly_rate: hourlyRate,
+      subject_prices: subjectPrices,
       experience_level: experienceLevel,
       categories: skills.join(', '),
       subjects: skills.join(', '),
@@ -635,6 +638,54 @@ export function TeacherSettings() {
                   </div>
                   <p className="text-xs text-[#9CA3AF] mt-2">Minimum AED 50/hour · Recommended range: AED 80–300/hour</p>
                 </div>
+
+                {skills.length > 0 && (
+                  <div className="border-t border-[rgba(13,27,42,0.06)] pt-6 space-y-4">
+                    <h3 style={{ fontFamily: 'Fraunces, serif', fontWeight: 600, fontSize: '1rem', color: '#0D1B2A' }}>
+                      Custom Pricing per Subject
+                    </h3>
+                    <p className="text-xs text-[#9CA3AF] mt-0.5">
+                      Set a custom hourly rate for each of your subjects. If left blank, it will default to your base hourly rate.
+                    </p>
+                    
+                    <div className="space-y-3">
+                      {skills.map(subjectName => {
+                        const val = subjectPrices[subjectName] !== undefined && subjectPrices[subjectName] !== null ? subjectPrices[subjectName] : '';
+                        return (
+                          <div key={subjectName} className="flex items-center justify-between gap-4 p-3.5 bg-[#F8F6F1] rounded-xl border border-[rgba(13,27,42,0.04)]">
+                            <span className="text-sm font-semibold text-[#0D1B2A]">{subjectName}</span>
+                            <div className="flex items-center gap-3">
+                              <div className="relative max-w-[140px]">
+                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9CA3AF] text-xs font-bold">AED</span>
+                                <input
+                                  type="number"
+                                  placeholder={String(hourlyRate)}
+                                  value={val}
+                                  onChange={e => {
+                                    const rawVal = e.target.value;
+                                    setSubjectPrices(prev => {
+                                      const next = { ...prev };
+                                      if (rawVal === '') {
+                                        delete next[subjectName];
+                                      } else {
+                                        next[subjectName] = Number(rawVal);
+                                      }
+                                      return next;
+                                    });
+                                  }}
+                                  min={50}
+                                  max={1000}
+                                  className="w-full pl-11 pr-3 py-2 rounded-lg border border-[rgba(13,27,42,0.15)] bg-white text-[#0D1B2A] focus:outline-none focus:border-[#C8962A] text-sm text-right font-semibold"
+                                />
+                              </div>
+                              <span className="text-[#9CA3AF] text-xs">/ hr</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <div className="bg-[#F8F6F1] rounded-xl p-5 space-y-3">
                   <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>How students see your pricing</p>

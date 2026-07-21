@@ -38,8 +38,12 @@ export function TeacherCard({ teacher, compact = false }: TeacherCardProps) {
                 </p>
               </div>
               <div className="text-right shrink-0">
-                <div className="text-[#0D1B2A]" style={{ fontWeight: 700, fontSize: '1rem', fontFamily: 'Fraunces, serif' }}>
-                  {teacher.hourlyRate} <span className="text-[#C8962A]">AED</span>
+                <div className="text-[#0D1B2A]" style={{ fontWeight: 700, fontSize: '1rem', fontFamily: 'Fraunces, serif', whiteSpace: 'nowrap' }}>
+                  {teacher.minPrice === teacher.maxPrice ? (
+                    `${teacher.minPrice}`
+                  ) : (
+                    `${teacher.minPrice} - ${teacher.maxPrice}`
+                  )} <span className="text-[#C8962A]">AED</span>
                 </div>
                 <div className="text-[#9CA3AF] text-xs">/hour</div>
               </div>

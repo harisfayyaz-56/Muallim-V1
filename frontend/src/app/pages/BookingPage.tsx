@@ -8,6 +8,7 @@ import { getTeacher, getProfile } from '../../api/profile';
 import { getTeacherAvailability, getTeacherSlotsForDate, createBooking } from '../../api/availability';
 import { mapProfileToTeacher } from '../utils/mappers';
 import { getTimezoneAbbr, DEFAULT_TIMEZONE } from '../../utils/preferences';
+import { getSubjectRate } from '../utils/pricing';
 import type { BookableSlot } from '../../api/availability';
 
 const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -122,6 +123,9 @@ export function BookingPage() {
         const data = await getTeacher(teacherId, token);
         const mapped = mapProfileToTeacher(data);
         setTeacher(mapped);
+        if (mapped.skills && mapped.skills.length > 0 && !subject) {
+          setSubject(mapped.skills[0]);
+        }
         setSessionDurations(['30', '60']);
         setDuration(mapped.session_duration === '30' ? 30 : 60);
       } catch (err) {
@@ -316,7 +320,8 @@ export function BookingPage() {
     );
   }
 
-  const sessionPrice = teacher.hourlyRate * (duration / 60);
+  const rate = getSubjectRate(teacher, subject);
+  const sessionPrice = rate * (duration / 60);
   const platformFee = Math.round(sessionPrice * (PLATFORM_FEE_PERCENT / 100));
   const total = sessionPrice;
 
@@ -592,13 +597,19 @@ export function BookingPage() {
 
                     <div>
                       <label className="block text-xs text-[#9CA3AF] mb-1.5" style={{ fontWeight: 600 }}>Subject / Focus Area *</label>
-                      <input
+                      <select
                         value={subject}
                         onChange={e => setSubject(e.target.value)}
-                        placeholder={`e.g. ${teacher.skills[0] || 'General Quran Study'}`}
-                        className="w-full px-3 py-2 rounded-xl border border-[rgba(13,27,42,0.15)] text-sm text-[#0D1B2A] focus:outline-none focus:border-[#C8962A] transition-colors"
+                        className="w-full px-3 py-2 rounded-xl border border-[rgba(13,27,42,0.15)] text-sm text-[#0D1B2A] bg-white focus:outline-none focus:border-[#C8962A] transition-colors"
                         required
-                      />
+                      >
+                        <option value="">Select a Subject...</option>
+                        {teacher.skills.map((skill: string) => (
+                          <option key={skill} value={skill}>
+                            {skill}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div>
                       <label className="block text-xs text-[#9CA3AF] mb-1.5" style={{ fontWeight: 600 }}>Learning Note *</label>
