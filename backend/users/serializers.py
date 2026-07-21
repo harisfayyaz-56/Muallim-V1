@@ -70,12 +70,14 @@ class TeacherSerializer(serializers.ModelSerializer):
             'experience_level', 'subjects', 'languages', 'is_verified', 'session_duration',
             'status', 'rejection_reason', 'rating', 'reputation_score', 'total_reviews', 'students_count',
             'lessons_completed', 'created_at', 'updated_at',
-            'name', 'email', 'avatar', 'location'
+            'name', 'email', 'avatar', 'location',
+            'subject_prices', 'min_price', 'max_price'
         ]
         read_only_fields = [
             'id', 'is_verified', 'status', 'rejection_reason', 'rating', 'reputation_score', 'total_reviews',
             'students_count', 'lessons_completed', 'created_at', 'updated_at',
-            'name', 'email', 'avatar', 'location'
+            'name', 'email', 'avatar', 'location',
+            'min_price', 'max_price'
         ]
 
     def get_name(self, obj):
@@ -112,6 +114,19 @@ class TeacherSerializer(serializers.ModelSerializer):
 
     def validate_subjects(self, value):
         return self._validate_subject_field(value)
+
+    def validate_subject_prices(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("subject_prices must be a dictionary.")
+        for k, v in value.items():
+            if v is not None:
+                try:
+                    price_val = float(v)
+                    if price_val < 0:
+                        raise serializers.ValidationError(f"Price for '{k}' cannot be negative.")
+                except (ValueError, TypeError):
+                    raise serializers.ValidationError(f"Invalid price value for '{k}'. Must be a number.")
+        return value
 
 
 class TimezoneUpdateSerializer(serializers.ModelSerializer):

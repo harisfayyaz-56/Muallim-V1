@@ -4,7 +4,7 @@ from django.utils import timezone
 from datetime import timedelta
 from rest_framework import status
 from rest_framework.test import APIClient
-from users.models import UserProfile
+from users.models import UserProfile, Teacher
 
 @override_settings(DEBUG=True)
 class EmailVerificationOTPTests(TestCase):
@@ -172,4 +172,90 @@ class TeacherRelevanceSortingTests(TestCase):
         self.assertEqual(results_default[0]['id'], t_b.id)
         self.assertEqual(results_default[1]['id'], t_c.id)
         self.assertEqual(results_default[2]['id'], t_a.id)
+
+
+class TeacherSubjectPricingTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user_t = User.objects.create_user(username='teacher_p', email='t_p@test.com', password='pass')
+        self.profile_t = UserProfile.objects.create(user=self.user_t, user_type='teacher', phone='123')
+
+    def test_pricing_calculation_and_fallback(self):
+        teacher = Teacher.objects.create(
+            user=self.user_t,
+            bio='Bio',
+            headline='Headline',
+            hourly_rate=100.00,
+            subjects='Math, Science',
+            experience_level='expert',
+            languages='English',
+            status='approved'
+        )
+        # 1. No subject_prices: min and max should equal hourly_rate
+        self.assertEqual(float(teacher.min_price), 100.00)
+        self.assertEqual(float(teacher.max_price), 100.00)
+
+        # 2. Custom subject_prices: override Math, leave Science empty
+        teacher.subject_prices = {'Math': 150.00}
+        teacher.save()
+        # Science falls back to hourly_rate (100.00), Math is 150.00
+        self.assertEqual(float(teacher.min_price), 100.00)
+        self.assertEqual(float(teacher.max_price), 150.00)
+
+        # 3. Override both
+        teacher.subject_prices = {'Math': 150.00, 'Science': 80.00}
+        teacher.save()
+        self.assertEqual(float(teacher.min_price), 80.00)
+        self.assertEqual(float(teacher.max_price), 150.00)
+
+    def test_filter_by_price_range_overlap(self):
+        # Teacher A: range 80 - 150
+        t_a = Teacher.objects.create(
+            user=self.user_t,
+            bio='Bio',
+            headline='Headline',
+            hourly_rate=100.00,
+            subjects='Math, Science',
+            experience_level='expert',
+            languages='English',
+            status='approved',
+            subject_prices={'Math': 150.00, 'Science': 80.00}
+        )
+        
+        # Teacher B: range 200 - 200 (flat)
+        user_t2 = User.objects.create_user(username='teacher_p2', email='t_p2@test.com', password='pass')
+        UserProfile.objects.create(user=user_t2, user_type='teacher', phone='456')
+        t_b = Teacher.objects.create(
+            user=user_t2,
+            bio='Bio',
+            headline='Headline',
+            hourly_rate=200.00,
+            subjects='Math',
+            experience_level='expert',
+            languages='English',
+            status='approved'
+        )
+
+        url = '/api/teacher/'
+        
+        # Filter for range 50 - 90: should return t_a (min_price 80 is <= 90 and max_price 150 is >= 50)
+        response = self.client.get(url, {'min_rate': 50, 'max_rate': 90})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        results = [teacher['id'] for teacher in response.data['results']]
+        self.assertIn(t_a.id, results)
+        self.assertNotIn(t_b.id, results)
+
+        # Filter for range 120 - 220: should return both
+        # t_a (80 <= 220 and 150 >= 120) -> overlap [120, 150]
+        # t_b (200 <= 220 and 200 >= 120) -> overlap [120, 200]
+        response2 = self.client.get(url, {'min_rate': 120, 'max_rate': 220})
+        results2 = [teacher['id'] for teacher in response2.data['results']]
+        self.assertIn(t_a.id, results2)
+        self.assertIn(t_b.id, results2)
+
+        # Filter for range 250 - 300: should return none
+        response3 = self.client.get(url, {'min_rate': 250, 'max_rate': 300})
+        results3 = [teacher['id'] for teacher in response3.data['results']]
+        self.assertEqual(len(results3), 0)
+
 

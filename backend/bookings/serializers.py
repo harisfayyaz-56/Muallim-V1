@@ -121,8 +121,25 @@ class BookingSerializer(serializers.ModelSerializer):
             try:
                 teacher = Teacher.objects.get(pk=teacher_id)
                 validate_booking_slot(teacher, scheduled_date, duration_minutes)
+                
+                # Calculate/override amount on the backend based on subject price
+                subject = attrs.get('subject')
+                rate = float(teacher.hourly_rate)
+                if subject and isinstance(teacher.subject_prices, dict):
+                    cleaned_subject = subject.strip().lower()
+                    for k, v in teacher.subject_prices.items():
+                        if k.strip().lower() == cleaned_subject and v is not None:
+                            try:
+                                rate = float(v)
+                            except (ValueError, TypeError):
+                                pass
+                            break
+                from decimal import Decimal
+                attrs['amount'] = Decimal(str(round(rate * (duration_minutes / 60.0), 2)))
             except ValueError as e:
                 raise serializers.ValidationError({'scheduled_date': str(e)})
+            except Teacher.DoesNotExist:
+                pass
         return attrs
 
     def create(self, validated_data):

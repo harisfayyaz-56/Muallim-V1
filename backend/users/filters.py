@@ -4,8 +4,8 @@ from rest_framework import filters as drf_filters
 from .models import Teacher
 
 class TeacherFilter(django_filters.FilterSet):
-    min_rate = django_filters.NumberFilter(field_name='hourly_rate', lookup_expr='gte')
-    max_rate = django_filters.NumberFilter(field_name='hourly_rate', lookup_expr='lte')
+    min_rate = django_filters.NumberFilter(field_name='max_price', lookup_expr='gte')
+    max_rate = django_filters.NumberFilter(field_name='min_price', lookup_expr='lte')
     subject = django_filters.CharFilter(method='filter_subject')
     min_rating = django_filters.NumberFilter(method='filter_min_rating')
 
