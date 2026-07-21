@@ -174,3 +174,23 @@ class TeacherAvailability(models.Model):
         verbose_name = "Teacher Availability"
         verbose_name_plural = "Teacher Availabilities"
         unique_together = ('teacher', 'day_of_week', 'start_time', 'end_time')
+
+
+class SubjectCategory(models.Model):
+    GROUP_CHOICES = (
+        ('academia', 'Academia'),
+        ('other', 'Other Activities'),
+    )
+    name = models.CharField(max_length=128, unique=True)
+    group = models.CharField(max_length=20, choices=GROUP_CHOICES, default='academia')
+    icon = models.CharField(max_length=10, default='•', help_text="Emoji or icon character")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.name} ({self.get_group_display()})"
+
+    class Meta:
+        verbose_name = "Subject Category"
+        verbose_name_plural = "Subject Categories"
+        ordering = ['name']

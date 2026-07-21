@@ -4,10 +4,27 @@ from django.utils.html import format_html
 from django.shortcuts import render
 from django.core.mail import send_mail
 import os
-from users.models import UserProfile, Teacher, Student, TeacherAvailability
+from users.models import UserProfile, Teacher, Student, TeacherAvailability, SubjectCategory
 from reviews.models import Review
 from bookings.models import Booking, Payment, Dispute
 from chat.models import Thread, Message
+
+
+# =====================
+# Subject Category Admin
+# =====================
+
+@admin.register(SubjectCategory)
+class SubjectCategoryAdmin(admin.ModelAdmin):
+    list_display = ('name', 'group', 'icon', 'is_active', 'created_at')
+    list_filter = ('group', 'is_active', 'created_at')
+    search_fields = ('name',)
+    list_editable = ('group', 'icon', 'is_active')
+    readonly_fields = ('created_at',)
+    fieldsets = (
+        (None, {'fields': ('name', 'group', 'icon', 'is_active')}),
+        ('Timestamps', {'fields': ('created_at',), 'classes': ('collapse',)}),
+    )
 
 
 # =====================

@@ -95,6 +95,24 @@ class TeacherSerializer(serializers.ModelSerializer):
         profile = getattr(obj.user, 'profile', None)
         return profile.location if profile else ""
 
+    def _validate_subject_field(self, value):
+        """Shared validation for categories/subjects fields."""
+        if not value:
+            return value
+        items = [s.strip() for s in value.split(',') if s.strip()]
+        if len(items) > 7:
+            raise serializers.ValidationError('You can add a maximum of 7 subjects/categories.')
+        for item in items:
+            if len(item) > 128:
+                raise serializers.ValidationError(f'Subject "{item[:30]}..." exceeds the 128-character limit.')
+        return value
+
+    def validate_categories(self, value):
+        return self._validate_subject_field(value)
+
+    def validate_subjects(self, value):
+        return self._validate_subject_field(value)
+
 
 class TimezoneUpdateSerializer(serializers.ModelSerializer):
     """Serializer for timezone updates only"""
