@@ -285,3 +285,18 @@ export const adminToggleDispute = async (token: string, bookingId: number): Prom
   return response.json();
 };
 
+export interface StudentMetrics {
+  completed_sessions: number;
+  hours_learned: number;
+  subjects_studied: number;
+  avg_rating_given: number;
+}
+
+export const getStudentMetrics = async (token: string): Promise<StudentMetrics> => {
+  const response = await fetch(`${API_BASE}/bookings/student_metrics/`, {
+    headers: authHeaders(token),
+  });
+  if (!response.ok) throw new Error('Failed to fetch student metrics');
+  return response.json();
+};
+

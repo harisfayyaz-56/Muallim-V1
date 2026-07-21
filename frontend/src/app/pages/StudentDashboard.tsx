@@ -4,7 +4,7 @@ import { Calendar, MessageSquare, BookOpen, Clock, Star, ExternalLink, ArrowRigh
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { getProfile } from '../../api/profile';
-import { getMyBookings, startSession, endSession, payExtraFee, cancelBooking, reportTeacherNoShow } from '../../api/availability';
+import { getMyBookings, startSession, endSession, payExtraFee, cancelBooking, reportTeacherNoShow, getStudentMetrics } from '../../api/availability';
 import { getThreads } from '../../api/chat';
 import { submitReview } from '../../api/reviews';
 import defaultAvatar from '@/assets/def_avatar.avif';
@@ -32,19 +32,72 @@ const formatMessageTime = (ts: string) => {
 };
 
 export function StudentDashboard() {
-  const [activeTab, setActiveTab] = useState<'upcoming' | 'past' | 'rejected'>('upcoming');
+  const [activeTab, setActiveTab] = useState<'upcoming' | 'completed' | 'past' | 'rejected'>('upcoming');
   const [userName, setUserName] = useState('');
   const [userAvatar, setUserAvatar] = useState(defaultAvatar);
   const [userTimezone, setUserTimezone] = useState(DEFAULT_TIMEZONE);
   const [upcomingSessions, setUpcomingSessions] = useState<any[]>([]);
   const [pastSessions, setPastSessions] = useState<any[]>([]);
+  const [completedSessions, setCompletedSessions] = useState<any[]>([]);
   const [rejectedSessions, setRejectedSessions] = useState<any[]>([]);
   const [completedSessionsCount, setCompletedSessionsCount] = useState(0);
   const [selectedSession, setSelectedSession] = useState<any | null>(null);
-  const [hoursLearned, setHoursLearned] = useState(0);
+  const [hoursLearned, setHoursLearned] = useState<string | number>(0);
   const [subjectsCount, setSubjectsCount] = useState(0);
+  const [avgRating, setAvgRating] = useState<number>(0);
   const [conversations, setConversations] = useState<any[]>([]);
   const [triggerReload, setTriggerReload] = useState(0);
+
+  const [customDialog, setCustomDialog] = useState<{
+    isOpen: boolean;
+    type: 'confirm' | 'prompt' | 'alert';
+    title: string;
+    message: string;
+    placeholder?: string;
+    inputValue?: string;
+    onConfirm: (val?: string) => void;
+    onCancel?: () => void;
+  } | null>(null);
+
+  const showAlert = (title: string, message: string) => {
+    setCustomDialog({
+      isOpen: true,
+      type: 'alert',
+      title,
+      message,
+      onConfirm: () => setCustomDialog(null),
+    });
+  };
+
+  const showConfirm = (title: string, message: string, onConfirm: () => void) => {
+    setCustomDialog({
+      isOpen: true,
+      type: 'confirm',
+      title,
+      message,
+      onConfirm: () => {
+        onConfirm();
+        setCustomDialog(null);
+      },
+      onCancel: () => setCustomDialog(null),
+    });
+  };
+
+  const showPrompt = (title: string, message: string, placeholder: string, onConfirm: (val: string) => void) => {
+    setCustomDialog({
+      isOpen: true,
+      type: 'prompt',
+      title,
+      message,
+      placeholder,
+      inputValue: '',
+      onConfirm: (val) => {
+        if (val) onConfirm(val);
+        setCustomDialog(null);
+      },
+      onCancel: () => setCustomDialog(null),
+    });
+  };
 
   // States for overtime payment modal
   const [payingExtraBooking, setPayingExtraBooking] = useState<any | null>(null);
@@ -81,6 +134,7 @@ export function StudentDashboard() {
         const bookings = await getMyBookings(token, 'student');
         const upcoming: any[] = [];
         const past: any[] = [];
+        const completed: any[] = [];
         const rejected: any[] = [];
         let completedCount = 0;
         let learnedMinutes = 0;
@@ -106,7 +160,7 @@ export function StudentDashboard() {
             date: b.scheduled_date,
             time: formatSlotTime(b.scheduled_date, tz),
             duration: b.duration_minutes,
-            status: b.status === 'rejected' ? 'rejected' : (isActive ? 'upcoming' : (b.status === 'completed' || (isConfirmedOrPending && hasPassed) ? 'completed' : b.status)),
+            status: b.status === 'rejected' ? 'rejected' : (isActive ? 'upcoming' : (b.status === 'completed' ? 'completed' : b.status)),
             realStatus: b.status,
             tutoringMode: b.tutoring_mode,
             studentAddress: b.student_address,
@@ -122,6 +176,7 @@ export function StudentDashboard() {
             extraAmount: Number(b.extra_amount || 0),
             extraPaymentStatus: b.extra_payment_status,
             isReviewed: b.is_reviewed,
+            rating: b.rating,
             rejectionReason: b.rejection_reason,
           };
 
@@ -129,34 +184,49 @@ export function StudentDashboard() {
             rejected.push(session);
           } else if (isActive) {
             upcoming.push(session);
+          } else if (b.status === 'completed') {
+            session.status = 'completed';
+            completed.push(session);
+            completedCount += 1;
+            learnedMinutes += b.duration_minutes;
           } else {
-            if (b.status === 'completed' || (isConfirmedOrPending && hasPassed)) {
-              session.status = 'completed';
-              completedCount += 1;
-              learnedMinutes += b.duration_minutes;
-            } else {
-              session.status = 'cancelled';
-            }
+            // It has passed but is not completed (e.g. cancelled, or was pending/approved/confirmed but date passed without being marked completed)
+            session.status = b.status === 'cancelled' ? 'cancelled' : 'passed';
             past.push(session);
           }
           uniqueSubjects.add(b.subject);
         });
 
-        // Sort bookings in ascending order (nearest sessions first)
+        // Sort bookings in ascending order for upcoming (nearest first), descending for past/completed/rejected (recent first)
         upcoming.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-        past.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-        rejected.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+        past.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        completed.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        rejected.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-         setUpcomingSessions(upcoming);
+        setUpcomingSessions(upcoming);
         setPastSessions(past);
+        setCompletedSessions(completed);
         setRejectedSessions(rejected);
-        setCompletedSessionsCount(completedCount);
-        setHoursLearned(Math.round(learnedMinutes / 60));
-        setSubjectsCount(uniqueSubjects.size);
+        // Fetch real student metrics from backend
+        try {
+          const metrics = await getStudentMetrics(token);
+          setCompletedSessionsCount(metrics.completed_sessions);
+          const hrs = metrics.hours_learned;
+          setHoursLearned(hrs % 1 === 0 ? String(Math.round(hrs)) : hrs.toFixed(1));
+          setSubjectsCount(metrics.subjects_studied);
+          setAvgRating(metrics.avg_rating_given);
+        } catch (metricsErr) {
+          console.error('Failed to fetch student metrics:', metricsErr);
+          setCompletedSessionsCount(completedCount);
+          const hrs = learnedMinutes / 60;
+          setHoursLearned(hrs % 1 === 0 ? String(Math.round(hrs)) : hrs.toFixed(1));
+          setSubjectsCount(uniqueSubjects.size);
+          setAvgRating(0);
+        }
 
         setSelectedSession(prev => {
           if (!prev) return null;
-          const allSessions = [...upcoming, ...past, ...rejected];
+          const allSessions = [...upcoming, ...past, ...completed, ...rejected];
           return allSessions.find(s => s.id === prev.id) || null;
         });
 
@@ -180,7 +250,7 @@ export function StudentDashboard() {
       await startSession(token, bookingId);
       setTriggerReload(prev => prev + 1);
     } catch (err: any) {
-      alert(err.message || 'Failed to start session.');
+      showAlert('Error', err.message || 'Failed to start session.');
     }
   };
 
@@ -191,38 +261,44 @@ export function StudentDashboard() {
       await endSession(token, bookingId);
       setTriggerReload(prev => prev + 1);
     } catch (err: any) {
-      alert(err.message || 'Failed to end session.');
+      showAlert('Error', err.message || 'Failed to end session.');
     }
   };
 
-  const handleCancelBooking = async (bookingId: number) => {
-    if (!window.confirm('Are you sure you want to cancel this booking? The slot will be returned to availability.')) {
-      return;
-    }
-    const token = localStorage.getItem('muallim_access_token');
-    if (!token) return;
-    try {
-      await cancelBooking(token, bookingId);
-      setTriggerReload(prev => prev + 1);
-      alert('Booking cancelled successfully.');
-    } catch (err: any) {
-      alert(err.message || 'Failed to cancel booking.');
-    }
+  const handleCancelBooking = (bookingId: number) => {
+    showConfirm(
+      'Cancel Booking',
+      'Are you sure you want to cancel this booking? The slot will be returned to availability.',
+      async () => {
+        const token = localStorage.getItem('muallim_access_token');
+        if (!token) return;
+        try {
+          await cancelBooking(token, bookingId);
+          setTriggerReload(prev => prev + 1);
+          showAlert('Success', 'Booking cancelled successfully.');
+        } catch (err: any) {
+          showAlert('Error', err.message || 'Failed to cancel booking.');
+        }
+      }
+    );
   };
 
-  const handleReportTeacherNoShow = async (bookingId: number) => {
-    if (!window.confirm('Are you sure you want to report a teacher no-show? This will mark the booking as no-show by teacher, refund your payment, and penalize the teacher.')) {
-      return;
-    }
-    const token = localStorage.getItem('muallim_access_token');
-    if (!token) return;
-    try {
-      await reportTeacherNoShow(token, bookingId);
-      setTriggerReload(prev => prev + 1);
-      alert('Teacher no-show reported successfully. Your payment has been fully refunded.');
-    } catch (err: any) {
-      alert(err.message || 'Failed to report teacher no-show.');
-    }
+  const handleReportTeacherNoShow = (bookingId: number) => {
+    showConfirm(
+      'Report Teacher No-Show',
+      'Are you sure you want to report a teacher no-show? This will mark the booking as no-show by teacher, refund your payment, and penalize the teacher.',
+      async () => {
+        const token = localStorage.getItem('muallim_access_token');
+        if (!token) return;
+        try {
+          await reportTeacherNoShow(token, bookingId);
+          setTriggerReload(prev => prev + 1);
+          showAlert('Success', 'Teacher no-show reported successfully. Your payment has been fully refunded.');
+        } catch (err: any) {
+          showAlert('Error', err.message || 'Failed to report teacher no-show.');
+        }
+      }
+    );
   };
 
   const handlePayExtra = (booking: any) => {
@@ -296,7 +372,7 @@ export function StudentDashboard() {
       });
       setTriggerReload(prev => prev + 1);
       setReviewingSession(null);
-      alert('Review submitted successfully!');
+      showAlert('Success', 'Review submitted successfully!');
     } catch (err: any) {
       setReviewError(err.message || 'Failed to submit review.');
     } finally {
@@ -304,7 +380,7 @@ export function StudentDashboard() {
     }
   };
 
-  const sessions = activeTab === 'upcoming' ? upcomingSessions : activeTab === 'past' ? pastSessions : rejectedSessions;
+  const sessions = activeTab === 'upcoming' ? upcomingSessions : activeTab === 'completed' ? completedSessions : activeTab === 'past' ? pastSessions : rejectedSessions;
 
   return (
     <div className="min-h-screen bg-[#F8F6F1]">
@@ -343,7 +419,7 @@ export function StudentDashboard() {
             {[
               { icon: BookOpen, label: 'Sessions Completed', value: String(completedSessionsCount), color: '#C8962A' },
               { icon: Clock, label: 'Hours Learned', value: `${hoursLearned}h`, color: '#0D1B2A' },
-              { icon: Star, label: 'Avg. Session Rating', value: '4.9', color: '#C8962A' },
+              { icon: Star, label: 'Avg. Rating Given', value: avgRating > 0 ? avgRating.toFixed(1) : 'N/A', color: '#C8962A' },
               { icon: TrendingUp, label: 'Subjects Studied', value: String(subjectsCount), color: '#0D1B2A' },
             ].map(stat => (
               <div key={stat.label} className="bg-white rounded-2xl p-5 border border-[rgba(13,27,42,0.06)]">
@@ -369,7 +445,7 @@ export function StudentDashboard() {
                     My Sessions
                   </h2>
                   <div className="flex bg-[#F8F6F1] rounded-xl p-1 gap-1">
-                    {(['upcoming', 'past', 'rejected'] as const).map(tab => (
+                    {(['upcoming', 'completed', 'past', 'rejected'] as const).map(tab => (
                       <button
                         key={tab}
                         onClick={() => setActiveTab(tab)}
@@ -557,7 +633,7 @@ export function StudentDashboard() {
                               <div className="mt-3 flex items-center gap-2">
                                 {session.isReviewed ? (
                                   <span className="text-xs text-[#9CA3AF] italic flex items-center gap-1">
-                                    <Star className="w-3.5 h-3.5 fill-[#C8962A] text-[#C8962A]" /> Reviewed
+                                    <Star className="w-3.5 h-3.5 fill-[#C8962A] text-[#C8962A]" /> Rated {session.rating ? `${session.rating}/5` : 'N/A'}
                                   </span>
                                 ) : (
                                   <button
@@ -1028,6 +1104,53 @@ export function StudentDashboard() {
               >
                 Close
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {customDialog && customDialog.isOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#0D1B2A]/40 backdrop-blur-sm">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden border border-[rgba(13,27,42,0.06)] animate-in fade-in zoom-in-95 duration-200">
+            {/* Header */}
+            <div className="bg-[#0D1B2A] text-white p-5">
+              <h3 className="font-semibold text-lg" style={{ fontFamily: 'Fraunces, serif' }}>
+                {customDialog.title}
+              </h3>
+            </div>
+            
+            {/* Content */}
+            <div className="p-5 space-y-4">
+              <p className="text-sm text-gray-600">{customDialog.message}</p>
+              
+              {customDialog.type === 'prompt' && (
+                <input
+                  type="text"
+                  className="w-full px-3.5 py-2.5 bg-[#F8F6F1] border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#C8962A]/20 focus:border-[#C8962A] transition-all"
+                  placeholder={customDialog.placeholder || 'Enter value...'}
+                  value={customDialog.inputValue}
+                  onChange={(e) => setCustomDialog(prev => prev ? { ...prev, inputValue: e.target.value } : null)}
+                  autoFocus
+                />
+              )}
+              
+              <div className="flex gap-3 pt-2">
+                {customDialog.type !== 'alert' && (
+                  <button
+                    onClick={customDialog.onCancel}
+                    className="flex-1 py-2.5 border border-gray-200 text-gray-500 hover:bg-gray-50 rounded-xl text-sm transition-colors font-semibold"
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  onClick={() => customDialog.onConfirm(customDialog.inputValue)}
+                  disabled={customDialog.type === 'prompt' && !customDialog.inputValue?.trim()}
+                  className="flex-1 py-2.5 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded-xl text-sm transition-colors font-semibold shadow-md shadow-[#C8962A]/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {customDialog.type === 'alert' ? 'OK' : 'Confirm'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
