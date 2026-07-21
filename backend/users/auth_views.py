@@ -230,6 +230,7 @@ class ResendVerificationEmailView(APIView):
                     <div style="font-size: 24px; font-weight: bold; letter-spacing: 4px; padding: 10px 15px; background-color: #f1f1f1; display: inline-block; border-radius: 5px; color: #0D1B2A; margin: 10px 0;">
                         {otp}
                     </div>
+                    <p>Or verify directly using this link: <a href="{verify_url}">{verify_url}</a></p>
                     <p>This code will expire in 24 hours.</p>
                 </body>
             </html>
@@ -244,7 +245,7 @@ class ResendVerificationEmailView(APIView):
                 try:
                     send_mail(
                         subject='Verify your Muallim Account',
-                        message=f'Your Muallim verification code is: {otp}',
+                        message=f'Your Muallim verification code is: {otp}. Or verify using this link: {verify_url}',
                         from_email=None,
                         recipient_list=[user.email],
                         html_message=html_message,

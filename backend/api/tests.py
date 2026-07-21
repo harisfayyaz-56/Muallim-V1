@@ -243,6 +243,12 @@ class UserManagementTests(TestCase):
         self.assertNotIn(self.teacher.id, teacher_ids)
 
     def test_teacher_categories_endpoint(self):
+        from users.models import SubjectCategory
+        SubjectCategory.objects.get_or_create(name="Science", defaults={'group': 'academia'})
+        SubjectCategory.objects.get_or_create(name="Mathematics", defaults={'group': 'academia'})
+        SubjectCategory.objects.get_or_create(name="Programming", defaults={'group': 'academia'})
+        SubjectCategory.objects.get_or_create(name="Physics", defaults={'group': 'academia'})
+
         # We can query categories endpoint even without authentication
         self.teacher.categories = "Mathematics, Science, Programming"
         self.teacher.subjects = "Mathematics, Physics"
@@ -828,5 +834,83 @@ class AuthenticationTests(TestCase):
         # Verify password changed
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password('newpassword123'))
+
+
+class SubjectCategoryTests(TestCase):
+    def setUp(self):
+        from users.models import SubjectCategory
+        self.client = APIClient()
+        
+        # Create some subject categories
+        self.math_cat, _ = SubjectCategory.objects.get_or_create(
+            name='Mathematics',
+            defaults={
+                'group': 'academia',
+                'icon': '∑',
+                'is_active': True
+            }
+        )
+        self.guitar_cat, _ = SubjectCategory.objects.get_or_create(
+            name='Guitar',
+            defaults={
+                'group': 'other',
+                'icon': '♪',
+                'is_active': True
+            }
+        )
+        self.inactive_cat = SubjectCategory.objects.create(
+            name='Inactive Subject',
+            group='academia',
+            icon='•',
+            is_active=False
+        )
+
+        # Create teacher
+        self.teacher_user = User.objects.create_user(
+            username='testteacher',
+            email='testteacher@example.com',
+            password='password123'
+        )
+        self.teacher_profile = UserProfile.objects.create(
+            user=self.teacher_user,
+            user_type='teacher',
+            email_verified=True
+        )
+        self.teacher = Teacher.objects.create(
+            user=self.teacher_user,
+            hourly_rate=100.0,
+            status='approved',
+            qualifications='Math Expert',
+            experience_level='intermediate',
+            subjects='Mathematics',
+            categories='Mathematics',
+            languages='English'
+        )
+
+    def test_categories_endpoint(self):
+        url = '/api/teacher/categories/'
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Verify inactive categories are excluded
+        labels = [item['label'] for item in response.data]
+        self.assertIn('Mathematics', labels)
+        self.assertIn('Guitar', labels)
+        self.assertNotIn('Inactive Subject', labels)
+        
+        # Verify alphabetical sorting
+        self.assertEqual(labels, sorted(labels, key=lambda x: x.lower()))
+        
+        # Verify correct counts, groups, and icons
+        math_item = next(item for item in response.data if item['label'] == 'Mathematics')
+        self.assertEqual(math_item['count'], 1)
+        self.assertEqual(math_item['group'], 'academia')
+        self.assertEqual(math_item['icon'], '∑')
+        
+        guitar_item = next(item for item in response.data if item['label'] == 'Guitar')
+        self.assertEqual(guitar_item['count'], 0)
+        self.assertEqual(guitar_item['group'], 'other')
+        self.assertEqual(guitar_item['icon'], '♪')
+
 
 
