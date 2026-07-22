@@ -630,7 +630,17 @@ export function TeacherDashboard() {
                               REJECTED
                             </span>
                           )}
+                          {session.realStatus === 'cancelled' && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-gray-100 text-gray-800 font-bold tracking-wider">
+                              CANCELLED
+                            </span>
+                          )}
                         </div>
+                        {(session.realStatus === 'rejected' || (session.realStatus === 'cancelled' && session.rejectionReason)) && (
+                          <div className="mt-2 text-xs bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-xl">
+                            <span style={{ fontWeight: 600 }}>Cancellation / Rejection Reason:</span> {session.rejectionReason || 'No reason provided.'}
+                          </div>
+                        )}
                         <p className="text-[#9CA3AF] text-xs mt-0.5">{session.date} · {session.time} · {session.duration}min · Student: {session.studentName}</p>
                         {session.tutoringMode === 'in_person' && session.studentAddress && (
                           <p className="text-[#0D1B2A] text-xs mt-1 bg-[#F8F6F1] px-2 py-1 rounded-lg border border-[rgba(13,27,42,0.04)] inline-block">
@@ -953,6 +963,14 @@ export function TeacherDashboard() {
                 </div>
               </div>
 
+              {/* Rejection / Cancellation Reason */}
+              {(selectedSession.realStatus === 'rejected' || (selectedSession.realStatus === 'cancelled' && selectedSession.rejectionReason)) && (
+                <div className="space-y-1.5 bg-red-50 p-4 rounded-xl border border-red-200">
+                  <span className="text-red-700 text-[9px] uppercase font-bold tracking-wider block">Cancellation / Rejection Reason</span>
+                  <p className="text-red-800 text-xs leading-relaxed">{selectedSession.rejectionReason || 'No reason provided.'}</p>
+                </div>
+              )}
+
               {/* Learning Note */}
               <div className="space-y-1.5">
                 <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Learning Note</span>
@@ -969,7 +987,7 @@ export function TeacherDashboard() {
                 </div>
               )}
 
-              {selectedSession.tutoringMode === 'remote' && (
+              {selectedSession.tutoringMode === 'remote' && !['rejected', 'cancelled', 'completed'].includes(selectedSession.realStatus) && (
                 <div className="space-y-2 border-t border-[rgba(13,27,42,0.06)] pt-4">
                   <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Meeting Link</span>
                   {selectedSession.meetingLink ? (

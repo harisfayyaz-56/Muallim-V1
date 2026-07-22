@@ -178,6 +178,8 @@ export function StudentDashboard() {
             isReviewed: b.is_reviewed,
             rating: b.rating,
             rejectionReason: b.rejection_reason,
+            description: b.description,
+            notes: b.notes,
           };
 
           if (b.status === 'rejected') {
@@ -602,9 +604,9 @@ export function StudentDashboard() {
                               </div>
                             )}
 
-                             {session.realStatus === 'rejected' && (
+                             {(session.realStatus === 'rejected' || (session.realStatus === 'cancelled' && session.rejectionReason)) && (
                               <div className="mt-2 text-xs bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-xl">
-                                <span style={{ fontWeight: 600 }}>Reason for rejection:</span> {session.rejectionReason || 'No reason provided.'}
+                                <span style={{ fontWeight: 600 }}>Cancellation / Rejection Reason:</span> {session.rejectionReason || 'No reason provided.'}
                               </div>
                             )}
 
@@ -1028,10 +1030,10 @@ export function StudentDashboard() {
                 </div>
               </div>
 
-              {/* Rejection Reason */}
-              {selectedSession.realStatus === 'rejected' && (
+              {/* Rejection / Cancellation Reason */}
+              {(selectedSession.realStatus === 'rejected' || (selectedSession.realStatus === 'cancelled' && selectedSession.rejectionReason)) && (
                 <div className="space-y-1.5 bg-red-50 p-4 rounded-xl border border-red-200">
-                  <span className="text-red-700 text-[9px] uppercase font-bold tracking-wider block">Reason for rejection</span>
+                  <span className="text-red-700 text-[9px] uppercase font-bold tracking-wider block">Cancellation / Rejection Reason</span>
                   <p className="text-red-800 text-xs leading-relaxed">{selectedSession.rejectionReason || 'No reason provided.'}</p>
                 </div>
               )}
@@ -1052,7 +1054,7 @@ export function StudentDashboard() {
                 </div>
               )}
 
-              {selectedSession.tutoringMode === 'remote' && (
+              {selectedSession.tutoringMode === 'remote' && !['rejected', 'cancelled', 'completed'].includes(selectedSession.realStatus) && (
                 <div className="space-y-2 border-t border-[rgba(13,27,42,0.06)] pt-4">
                   <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Meeting Link</span>
                   {selectedSession.meetingLink ? (
