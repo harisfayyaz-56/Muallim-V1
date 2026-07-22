@@ -50,6 +50,9 @@ export function RegisterPage() {
       if (response && response.verify_url) {
         targetPath += '&fallback_url=' + encodeURIComponent(response.verify_url);
       }
+      if (response && response.otp) {
+        targetPath += '&otp_code=' + encodeURIComponent(response.otp);
+      }
       navigate(targetPath);
     } catch (err: any) {
       setError(err.message || 'Registration failed');

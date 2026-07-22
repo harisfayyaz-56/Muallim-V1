@@ -20,8 +20,10 @@ export interface LoginPayload {
 }
 
 export interface VerifyEmailPayload {
-  uid: string;
-  token: string;
+  uid?: string;
+  token?: string;
+  email?: string;
+  otp?: string;
 }
 
 export interface PasswordResetPayload {

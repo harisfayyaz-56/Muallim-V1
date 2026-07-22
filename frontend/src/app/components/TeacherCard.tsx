@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { Star, MapPin, Clock, CheckCircle } from 'lucide-react';
+import { Star, MapPin, Shield, CheckCircle } from 'lucide-react';
 import type { Teacher } from '../data/mockData';
 
 interface TeacherCardProps {
@@ -38,8 +38,12 @@ export function TeacherCard({ teacher, compact = false }: TeacherCardProps) {
                 </p>
               </div>
               <div className="text-right shrink-0">
-                <div className="text-[#0D1B2A]" style={{ fontWeight: 700, fontSize: '1rem', fontFamily: 'Fraunces, serif' }}>
-                  {teacher.hourlyRate} <span className="text-[#C8962A]">AED</span>
+                <div className="text-[#0D1B2A]" style={{ fontWeight: 700, fontSize: '1rem', fontFamily: 'Fraunces, serif', whiteSpace: 'nowrap' }}>
+                  {teacher.minPrice === teacher.maxPrice ? (
+                    `${teacher.minPrice}`
+                  ) : (
+                    `${teacher.minPrice} - ${teacher.maxPrice}`
+                  )} <span className="text-[#C8962A]">AED</span>
                 </div>
                 <div className="text-[#9CA3AF] text-xs">/hour</div>
               </div>
@@ -76,8 +80,8 @@ export function TeacherCard({ teacher, compact = false }: TeacherCardProps) {
 
             <div className="flex items-center justify-between mt-4 pt-4 border-t border-[rgba(13,27,42,0.06)]">
               <div className="flex items-center gap-1 text-[#9CA3AF] text-xs">
-                <Clock className="w-3.5 h-3.5" />
-                {teacher.responseTime}
+                <Shield className="w-3.5 h-3.5 text-[#C8962A]" />
+                <span>{teacher.reputationScore}% reputation</span>
               </div>
               <div className="text-xs text-[#9CA3AF]">
                 {teacher.studentsCount} students

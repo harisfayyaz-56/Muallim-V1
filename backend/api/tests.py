@@ -243,6 +243,12 @@ class UserManagementTests(TestCase):
         self.assertNotIn(self.teacher.id, teacher_ids)
 
     def test_teacher_categories_endpoint(self):
+        from users.models import SubjectCategory
+        SubjectCategory.objects.get_or_create(name="Science", defaults={'group': 'academia'})
+        SubjectCategory.objects.get_or_create(name="Mathematics", defaults={'group': 'academia'})
+        SubjectCategory.objects.get_or_create(name="Programming", defaults={'group': 'academia'})
+        SubjectCategory.objects.get_or_create(name="Physics", defaults={'group': 'academia'})
+
         # We can query categories endpoint even without authentication
         self.teacher.categories = "Mathematics, Science, Programming"
         self.teacher.subjects = "Mathematics, Physics"
@@ -422,6 +428,32 @@ class UserManagementTests(TestCase):
         slots_60_after = resp_60_after.data['slots']
         self.assertEqual(len(slots_60_after), 0)
 
+    def test_weekly_slots(self):
+        # Create availability for Tuesday (future date 2028-06-20)
+        from users.models import TeacherAvailability
+        from datetime import time
+        TeacherAvailability.objects.create(
+            teacher=self.teacher,
+            day_of_week='tuesday',
+            start_time=time(10, 0),
+            end_time=time(11, 0),
+            is_available=True
+        )
+        
+        future_date_str = '2028-06-20'
+        weekly_slots_url = f'/api/teacher/{self.teacher.id}/weekly_slots/'
+        
+        resp = self.client.get(weekly_slots_url, {'date': future_date_str, 'duration': '60'})
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn('slots_by_date', resp.data)
+        # Should contain 8 days of slots (2028-06-20 to 2028-06-27)
+        self.assertEqual(len(resp.data['slots_by_date']), 8)
+        self.assertIn(future_date_str, resp.data['slots_by_date'])
+        # The start date's slots should match the tuesday slots we set up (10:00 - 11:00)
+        tuesday_slots = resp.data['slots_by_date'][future_date_str]
+        self.assertEqual(len(tuesday_slots), 1)
+        self.assertEqual(tuesday_slots[0]['time'], '10:00')
+
     def test_booking_requires_learning_notes(self):
         # Create a weekly availability
         TeacherAvailability.objects.create(
@@ -498,7 +530,7 @@ class UserManagementTests(TestCase):
         future_date_str = '2028-06-20' # A Tuesday
         slots_url = f'/api/teacher/{self.teacher.id}/slots/'
         
-        # 30-min query should return exactly 1 slot (10:00)
+        # 30-min query: only the 30-min block (10:00-10:30) matches. Returns 1 slot.
         resp_30 = self.client.get(slots_url, {'date': future_date_str, 'duration': '30'})
         self.assertEqual(resp_30.status_code, status.HTTP_200_OK)
         slots_30 = resp_30.data['slots']
@@ -582,6 +614,7 @@ class UserManagementTests(TestCase):
         self.assertEqual(len(resp_60_after.data['slots']), 1)
         self.assertEqual(resp_60_after.data['slots'][0]['time'], '11:00')
 
+        # 30-min query: only the two 30-min blocks (12:00-13:00 merged) match. Returns 2 slots.
         resp_30_after = self.client.get(slots_url, {'date': future_date_str, 'duration': '30'})
         slots_30 = resp_30_after.data['slots']
         self.assertEqual(len(slots_30), 2)
@@ -827,5 +860,83 @@ class AuthenticationTests(TestCase):
         # Verify password changed
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password('newpassword123'))
+
+
+class SubjectCategoryTests(TestCase):
+    def setUp(self):
+        from users.models import SubjectCategory
+        self.client = APIClient()
+        
+        # Create some subject categories
+        self.math_cat, _ = SubjectCategory.objects.get_or_create(
+            name='Mathematics',
+            defaults={
+                'group': 'academia',
+                'icon': '∑',
+                'is_active': True
+            }
+        )
+        self.guitar_cat, _ = SubjectCategory.objects.get_or_create(
+            name='Guitar',
+            defaults={
+                'group': 'other',
+                'icon': '♪',
+                'is_active': True
+            }
+        )
+        self.inactive_cat = SubjectCategory.objects.create(
+            name='Inactive Subject',
+            group='academia',
+            icon='•',
+            is_active=False
+        )
+
+        # Create teacher
+        self.teacher_user = User.objects.create_user(
+            username='testteacher',
+            email='testteacher@example.com',
+            password='password123'
+        )
+        self.teacher_profile = UserProfile.objects.create(
+            user=self.teacher_user,
+            user_type='teacher',
+            email_verified=True
+        )
+        self.teacher = Teacher.objects.create(
+            user=self.teacher_user,
+            hourly_rate=100.0,
+            status='approved',
+            qualifications='Math Expert',
+            experience_level='intermediate',
+            subjects='Mathematics',
+            categories='Mathematics',
+            languages='English'
+        )
+
+    def test_categories_endpoint(self):
+        url = '/api/teacher/categories/'
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Verify inactive categories are excluded
+        labels = [item['label'] for item in response.data]
+        self.assertIn('Mathematics', labels)
+        self.assertIn('Guitar', labels)
+        self.assertNotIn('Inactive Subject', labels)
+        
+        # Verify alphabetical sorting
+        self.assertEqual(labels, sorted(labels, key=lambda x: x.lower()))
+        
+        # Verify correct counts, groups, and icons
+        math_item = next(item for item in response.data if item['label'] == 'Mathematics')
+        self.assertEqual(math_item['count'], 1)
+        self.assertEqual(math_item['group'], 'academia')
+        self.assertEqual(math_item['icon'], '∑')
+        
+        guitar_item = next(item for item in response.data if item['label'] == 'Guitar')
+        self.assertEqual(guitar_item['count'], 0)
+        self.assertEqual(guitar_item['group'], 'other')
+        self.assertEqual(guitar_item['icon'], '♪')
+
 
 

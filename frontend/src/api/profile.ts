@@ -212,6 +212,9 @@ export interface TeacherProfile {
   avatar?: string;
   location?: string;
   session_duration?: '30' | '60';
+  subject_prices?: Record<string, number | string>;
+  min_price?: number;
+  max_price?: number;
 }
 
 /**
@@ -312,22 +315,19 @@ export interface TeacherCategory {
   id: string;
   label: string;
   icon: string;
+  group?: string;
   count: number;
 }
 
 /**
  * Get dynamic list of categories from approved teachers
  */
-export const getTeacherCategories = async (token?: string): Promise<TeacherCategory[]> => {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
+export const getTeacherCategories = async (): Promise<TeacherCategory[]> => {
   const response = await fetch(`${API_BASE}/teacher/categories/`, {
     method: 'GET',
-    headers,
+    headers: {
+      'Content-Type': 'application/json',
+    },
   });
 
   if (!response.ok) {

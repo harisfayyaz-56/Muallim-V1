@@ -161,10 +161,14 @@ export const approveBooking = async (token: string, bookingId: number): Promise<
   return response.json();
 };
 
-export const rejectBooking = async (token: string, bookingId: number): Promise<any> => {
+export const rejectBooking = async (token: string, bookingId: number, reason?: string): Promise<any> => {
   const response = await fetch(`${API_BASE}/bookings/${bookingId}/reject/`, {
     method: 'POST',
-    headers: authHeaders(token),
+    headers: {
+      ...authHeaders(token),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ reason }),
   });
   if (!response.ok) {
     const err = await response.json().catch(() => ({}));
@@ -278,6 +282,21 @@ export const adminToggleDispute = async (token: string, bookingId: number): Prom
     const err = await response.json().catch(() => ({}));
     throw new Error(err.detail || 'Failed to toggle dispute flag');
   }
+  return response.json();
+};
+
+export interface StudentMetrics {
+  completed_sessions: number;
+  hours_learned: number;
+  subjects_studied: number;
+  avg_rating_given: number;
+}
+
+export const getStudentMetrics = async (token: string): Promise<StudentMetrics> => {
+  const response = await fetch(`${API_BASE}/bookings/student_metrics/`, {
+    headers: authHeaders(token),
+  });
+  if (!response.ok) throw new Error('Failed to fetch student metrics');
   return response.json();
 };
 

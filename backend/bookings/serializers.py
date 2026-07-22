@@ -16,26 +16,27 @@ class BookingSerializer(serializers.ModelSerializer):
     payment_method = serializers.SerializerMethodField()
     payment_transaction_id = serializers.SerializerMethodField()
     is_reviewed = serializers.SerializerMethodField()
+    rating = serializers.SerializerMethodField()
 
     class Meta:
         model = Booking
         fields = [
             'id', 'student', 'teacher_id', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
             'student_name', 'student_avatar', 'subject', 'description', 'scheduled_date',
-            'duration_minutes', 'status', 'amount', 'meeting_link', 'notes', 'created_at', 'updated_at',
+            'duration_minutes', 'status', 'amount', 'meeting_link', 'notes', 'rejection_reason', 'created_at', 'updated_at',
             'payment_status', 'payment_method', 'payment_transaction_id', 'tutoring_mode', 'student_address',
             'session_start_tutor', 'session_start_student', 'session_started_at',
             'session_end_tutor', 'session_end_student', 'session_ended_at',
             'extra_amount', 'extra_payment_status', 'cancellation_fee', 'refund_amount', 'payout_status', 'is_reviewed',
-            'is_disputed', 'no_show_by'
+            'is_disputed', 'no_show_by', 'rating'
         ]
         read_only_fields = [
             'id', 'student', 'status', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
-            'student_name', 'student_avatar', 'meeting_link', 'created_at', 'updated_at',
+            'student_name', 'student_avatar', 'meeting_link', 'rejection_reason', 'created_at', 'updated_at',
             'payment_status', 'payment_method', 'payment_transaction_id',
             'session_start_tutor', 'session_start_student', 'session_started_at',
             'session_end_tutor', 'session_end_student', 'session_ended_at',
-            'extra_amount', 'extra_payment_status', 'cancellation_fee', 'refund_amount', 'payout_status', 'is_reviewed', 'is_disputed', 'no_show_by'
+            'extra_amount', 'extra_payment_status', 'cancellation_fee', 'refund_amount', 'payout_status', 'is_reviewed', 'is_disputed', 'no_show_by', 'rating'
         ]
 
     def get_teacher_id_read(self, obj):
@@ -72,6 +73,11 @@ class BookingSerializer(serializers.ModelSerializer):
 
     def get_is_reviewed(self, obj):
         return hasattr(obj, 'review')
+
+    def get_rating(self, obj):
+        if hasattr(obj, 'review'):
+            return obj.review.rating
+        return None
 
     def validate_teacher_id(self, value):
         try:
@@ -115,8 +121,25 @@ class BookingSerializer(serializers.ModelSerializer):
             try:
                 teacher = Teacher.objects.get(pk=teacher_id)
                 validate_booking_slot(teacher, scheduled_date, duration_minutes)
+                
+                # Calculate/override amount on the backend based on subject price
+                subject = attrs.get('subject')
+                rate = float(teacher.hourly_rate)
+                if subject and isinstance(teacher.subject_prices, dict):
+                    cleaned_subject = subject.strip().lower()
+                    for k, v in teacher.subject_prices.items():
+                        if k.strip().lower() == cleaned_subject and v is not None:
+                            try:
+                                rate = float(v)
+                            except (ValueError, TypeError):
+                                pass
+                            break
+                from decimal import Decimal
+                attrs['amount'] = Decimal(str(round(rate * (duration_minutes / 60.0), 2)))
             except ValueError as e:
                 raise serializers.ValidationError({'scheduled_date': str(e)})
+            except Teacher.DoesNotExist:
+                pass
         return attrs
 
     def create(self, validated_data):

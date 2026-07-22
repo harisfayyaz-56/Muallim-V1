@@ -34,6 +34,8 @@ class UserProfile(models.Model):
     timezone = models.CharField(max_length=50, choices=TIMEZONE_CHOICES, default='Asia/Dubai')
     currency = models.CharField(max_length=3, default='AED', editable=False)
     email_verified = models.BooleanField(default=False)
+    email_otp = models.CharField(max_length=6, blank=True, null=True)
+    otp_created_at = models.DateTimeField(blank=True, null=True)
     is_suspended = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -74,6 +76,9 @@ class Teacher(models.Model):
     experience_level = models.CharField(max_length=20, choices=EXPERIENCE_LEVEL_CHOICES)
     subjects = models.CharField(max_length=500, help_text="Subjects taught, comma-separated")
     categories = models.CharField(max_length=500, blank=True, default="", help_text="Skill categories, comma-separated")
+    subject_prices = models.JSONField(default=dict, blank=True)
+    min_price = models.DecimalField(max_digits=8, decimal_places=2, default=0.00, validators=[MinValueValidator(0)])
+    max_price = models.DecimalField(max_digits=8, decimal_places=2, default=0.00, validators=[MinValueValidator(0)])
     languages = models.CharField(max_length=255, help_text="Languages spoken, comma-separated")
     tags = models.CharField(max_length=500, blank=True, default="", help_text="Custom skill tags, comma-separated")
     is_verified = models.BooleanField(default=False)
@@ -118,6 +123,39 @@ class Teacher(models.Model):
             self.is_verified = True
         else:
             self.is_verified = False
+
+        # Recalculate min_price and max_price based on subject_prices and active subjects/categories
+        active_items = set()
+        if self.categories:
+            active_items.update([c.strip() for c in self.categories.split(',') if c.strip()])
+        if self.subjects:
+            active_items.update([s.strip() for s in self.subjects.split(',') if s.strip()])
+        
+        prices = []
+        if isinstance(self.subject_prices, dict):
+            # Clean keys
+            cleaned_prices = {k.strip(): v for k, v in self.subject_prices.items() if v is not None}
+            self.subject_prices = cleaned_prices
+            
+            for item in active_items:
+                price_val = cleaned_prices.get(item)
+                if price_val is not None:
+                    try:
+                        prices.append(float(price_val))
+                    except (ValueError, TypeError):
+                        pass
+        
+        for item in active_items:
+            if not isinstance(self.subject_prices, dict) or item not in self.subject_prices:
+                prices.append(float(self.hourly_rate))
+                
+        valid_prices = [p for p in prices if p > 0]
+        if not valid_prices:
+            valid_prices = prices if prices else [float(self.hourly_rate)]
+            
+        from decimal import Decimal
+        self.min_price = Decimal(str(round(min(valid_prices), 2)))
+        self.max_price = Decimal(str(round(max(valid_prices), 2)))
 
         super().save(*args, **kwargs)
 
@@ -172,3 +210,23 @@ class TeacherAvailability(models.Model):
         verbose_name = "Teacher Availability"
         verbose_name_plural = "Teacher Availabilities"
         unique_together = ('teacher', 'day_of_week', 'start_time', 'end_time')
+
+
+class SubjectCategory(models.Model):
+    GROUP_CHOICES = (
+        ('academia', 'Academia'),
+        ('other', 'Other Activities'),
+    )
+    name = models.CharField(max_length=128, unique=True)
+    group = models.CharField(max_length=20, choices=GROUP_CHOICES, default='academia')
+    icon = models.CharField(max_length=10, default='•', help_text="Emoji or icon character")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.name} ({self.get_group_display()})"
+
+    class Meta:
+        verbose_name = "Subject Category"
+        verbose_name_plural = "Subject Categories"
+        ordering = ['name']

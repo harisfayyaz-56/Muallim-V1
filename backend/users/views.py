@@ -264,13 +264,13 @@ class TeacherViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         from rest_framework.permissions import AllowAny, IsAuthenticated
-        if self.action in ['list', 'retrieve', 'availability', 'slots', 'categories']:
+        if self.action in ['list', 'retrieve', 'availability', 'slots', 'categories', 'weekly_slots']:
             return [AllowAny()]
         return [IsAuthenticated()]
 
     def get_queryset(self):
         from .models import Teacher
-        if self.action in ['list', 'retrieve', 'categories', 'availability', 'slots']:
+        if self.action in ['list', 'retrieve', 'categories', 'availability', 'slots', 'weekly_slots']:
             if self.request.user.is_authenticated and (self.request.user.is_staff or self.request.user.is_superuser):
                 qs = Teacher.objects.all()
             else:
@@ -287,7 +287,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
     def get_object(self):
         from .models import Teacher
         from django.shortcuts import get_object_or_404
-        if self.action in ['retrieve', 'approve', 'reject', 'availability', 'slots']:
+        if self.action in ['retrieve', 'approve', 'reject', 'availability', 'slots', 'weekly_slots']:
             lookup_url_kwarg = self.lookup_url_kwarg or self.lookup_field
             val = self.kwargs[lookup_url_kwarg]
             try:
@@ -300,69 +300,37 @@ class TeacherViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'])
     def categories(self, request):
-        """Get list of active subject categories dynamically from approved teachers"""
-        from collections import Counter
-        from .models import Teacher
+        """Get list of active subject categories from database with teacher counts"""
+        from .models import Teacher, SubjectCategory
 
         # Get all approved teachers
         teachers = Teacher.objects.filter(status='approved')
-
-        counter = Counter()
-        for teacher in teachers:
-            cats = set()
-            if teacher.categories:
-                cats.update([c.strip() for c in teacher.categories.split(',') if c.strip()])
-            if teacher.subjects:
-                cats.update([s.strip() for s in teacher.subjects.split(',') if s.strip()])
-
-            for cat in cats:
-                cleaned_cat = cat.strip().title()
-                if cleaned_cat == 'Sql':
-                    cleaned_cat = 'SQL'
-                elif cleaned_cat == 'Html':
-                    cleaned_cat = 'HTML'
-                elif cleaned_cat == 'Css':
-                    cleaned_cat = 'CSS'
-                elif cleaned_cat == 'Js':
-                    cleaned_cat = 'JS'
-                counter[cleaned_cat] += 1
+        
+        # Load all active categories from database
+        categories = SubjectCategory.objects.filter(is_active=True)
 
         results = []
-        for label, count in counter.most_common():
-            icon = '•'
-            label_lower = label.lower()
-            if 'math' in label_lower:
-                icon = '∑'
-            elif 'program' in label_lower or 'code' in label_lower or 'dev' in label_lower:
-                icon = '</>'
-            elif 'arab' in label_lower:
-                icon = 'ع'
-            elif 'eng' in label_lower:
-                icon = 'Aa'
-            elif 'bus' in label_lower or 'fin' in label_lower or 'econ' in label_lower:
-                icon = '📊'
-            elif 'phys' in label_lower or 'sci' in label_lower:
-                icon = '⚛'
-            elif 'qur' in label_lower or 'islam' in label_lower:
-                icon = '☽'
-            elif any(x in label_lower for x in ['mus', 'guitar', 'piano', 'violin', 'sing', 'flute']):
-                icon = '♪'
-            elif any(x in label_lower for x in ['paint', 'draw', 'art', 'sketch', 'calligraphy', 'photo']):
-                icon = '🎨'
-            elif any(x in label_lower for x in ['sport', 'football', 'basketball', 'tennis', 'swim', 'soccer', 'yoga', 'karate', 'gym']):
-                icon = '⚽'
-            elif 'chess' in label_lower:
-                icon = '♟'
-            elif 'cook' in label_lower:
-                icon = '🍳'
+        for cat in categories:
+            count = 0
+            cat_name_lower = cat.name.strip().lower()
+            for teacher in teachers:
+                teacher_cats = set()
+                if teacher.categories:
+                    teacher_cats.update([c.strip().lower() for c in teacher.categories.split(',') if c.strip()])
+                if teacher.subjects:
+                    teacher_cats.update([s.strip().lower() for s in teacher.subjects.split(',') if s.strip()])
+                if cat_name_lower in teacher_cats:
+                    count += 1
 
             results.append({
-                'id': label.lower().replace(' ', '_'),
-                'label': label,
-                'icon': icon,
+                'id': cat.name.lower().replace(' ', '_'),
+                'label': cat.name,
+                'icon': cat.icon,
+                'group': cat.group,
                 'count': count
             })
 
+        results.sort(key=lambda x: x['label'].lower())
         return Response(results)
 
     @action(detail=False, methods=['get', 'patch', 'post'], permission_classes=[IsAuthenticated])
@@ -657,4 +625,59 @@ class TeacherViewSet(viewsets.ModelViewSet):
             'teacher_timezone': get_teacher_timezone(teacher),
             'viewer_timezone': viewer_tz,
             'slots': slots,
+        })
+
+    @action(detail=True, methods=['get'])
+    def weekly_slots(self, request, pk=None):
+        """Get bookable slots for a week (given date + next 7 days), excluding booked times."""
+        from datetime import datetime, time, timedelta
+        from zoneinfo import ZoneInfo
+        from bookings.utils import generate_slots_for_date, get_teacher_timezone
+
+        teacher = self.get_object()
+        date_str = request.query_params.get('date')
+        duration = int(request.query_params.get('duration', 60))
+        viewer_tz = request.query_params.get('timezone', get_teacher_timezone(teacher))
+
+        if not date_str:
+            target_date = timezone.now().date()
+        else:
+            try:
+                target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+            except ValueError:
+                return Response({'detail': 'Invalid date format. Use YYYY-MM-DD'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Query all active bookings for the entire 8-day range to optimize database hits
+        start_dt = datetime.combine(target_date - timedelta(days=1), time.min, tzinfo=ZoneInfo('UTC'))
+        end_dt = datetime.combine(target_date + timedelta(days=8), time.max, tzinfo=ZoneInfo('UTC'))
+
+        active_bookings = list(teacher.bookings.exclude(
+            status__in=['cancelled', 'no_show', 'rejected', 'completed']
+        ).filter(
+            scheduled_date__range=(start_dt, end_dt),
+        ))
+
+        slots_by_date = {}
+        for i in range(8):
+            day = target_date + timedelta(days=i)
+            day_str = day.strftime('%Y-%m-%d')
+            
+            # Filter in-memory to save query roundtrips
+            day_start_dt = datetime.combine(day - timedelta(days=1), time.min, tzinfo=ZoneInfo('UTC'))
+            day_end_dt = datetime.combine(day + timedelta(days=2), time.max, tzinfo=ZoneInfo('UTC'))
+            
+            day_bookings = [
+                b for b in active_bookings 
+                if day_start_dt <= b.scheduled_date <= day_end_dt
+            ]
+            
+            day_slots = generate_slots_for_date(teacher, day, duration, viewer_tz, day_bookings)
+            slots_by_date[day_str] = day_slots
+
+        return Response({
+            'start_date': target_date.strftime('%Y-%m-%d'),
+            'duration': duration,
+            'teacher_timezone': get_teacher_timezone(teacher),
+            'viewer_timezone': viewer_tz,
+            'slots_by_date': slots_by_date,
         })

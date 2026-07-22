@@ -11,6 +11,7 @@ import { DAYS_FULL, DAY_LABELS } from '../utils/availability';
 import { getTimezoneAbbr, DEFAULT_TIMEZONE } from '../../utils/preferences';
 import { startThread } from '../../api/chat';
 import { getTeacherReviews } from '../../api/reviews';
+import { getSubjectRate } from '../utils/pricing';
 import defaultAvatar from '@/assets/def_avatar.avif';
 
 const DAYS = DAYS_FULL;
@@ -164,6 +165,9 @@ export function TeacherProfilePage() {
 
         const mapped = mapProfileToTeacher(teacherData);
         setTeacher(mapped);
+        if (mapped.skills && mapped.skills.length > 0) {
+          setSubject(mapped.skills[0]);
+        }
 
         const mappedReviews = reviewsData.map((r: any) => ({
           id: r.id,
@@ -238,7 +242,8 @@ export function TeacherProfilePage() {
     );
   }
 
-  const sessionPrice = teacher.hourlyRate * (duration / 60);
+  const rate = getSubjectRate(teacher, subject);
+  const sessionPrice = rate * (duration / 60);
   const platformFee = Math.round(sessionPrice * (PLATFORM_FEE_PERCENT / 100));
   const total = sessionPrice;
 
@@ -326,10 +331,6 @@ export function TeacherProfilePage() {
                     <div className="flex items-center gap-1.5 text-[#9CA3AF] text-sm">
                       <Globe className="w-4 h-4" />
                       {teacher.languages.join(' · ')}
-                    </div>
-                    <div className="flex items-center gap-1.5 text-[#9CA3AF] text-sm">
-                      <Clock className="w-4 h-4" />
-                      Responds {teacher.responseTime.toLowerCase()}
                     </div>
                   </div>
                 </div>
@@ -419,10 +420,6 @@ export function TeacherProfilePage() {
                   <div className="bg-[#F8F6F1] rounded-xl p-4">
                     <p className="text-[#9CA3AF] text-xs mb-1">Languages</p>
                     <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{teacher.languages.join(', ')}</p>
-                  </div>
-                  <div className="bg-[#F8F6F1] rounded-xl p-4">
-                    <p className="text-[#9CA3AF] text-xs mb-1">Response time</p>
-                    <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{teacher.responseTime}</p>
                   </div>
                   <div className="bg-[#F8F6F1] rounded-xl p-4">
                     <p className="text-[#9CA3AF] text-xs mb-1">Sessions completed</p>
@@ -580,8 +577,12 @@ export function TeacherProfilePage() {
             <div className="sticky top-24 bg-white rounded-2xl border border-[rgba(13,27,42,0.12)] shadow-lg overflow-hidden">
               <div className="bg-[#0D1B2A] px-6 py-5">
                 <div className="flex items-baseline gap-1.5">
-                  <span className="text-[#C8962A]" style={{ fontFamily: 'Fraunces, serif', fontWeight: 700, fontSize: '2rem' }}>
-                    {teacher.hourlyRate}
+                  <span className="text-[#C8962A]" style={{ fontFamily: 'Fraunces, serif', fontWeight: 700, fontSize: '1.8rem', whiteSpace: 'nowrap' }}>
+                    {teacher.minPrice === teacher.maxPrice ? (
+                      teacher.minPrice
+                    ) : (
+                      `${teacher.minPrice} - ${teacher.maxPrice}`
+                    )}
                   </span>
                   <span className="text-white/60 text-sm">AED / hour</span>
                 </div>
@@ -630,13 +631,19 @@ export function TeacherProfilePage() {
                   <div className="space-y-3 border-t border-[rgba(13,27,42,0.08)] pt-4">
                     <div>
                       <label className="block text-xs text-[#9CA3AF] mb-1.5" style={{ fontWeight: 600 }}>Subject / Focus Area *</label>
-                      <input
+                      <select
                         value={subject}
                         onChange={e => setSubject(e.target.value)}
-                        placeholder={`e.g. ${teacher.skills[0] || 'General Study'}`}
-                        className="w-full px-3 py-2 rounded-xl border border-[rgba(13,27,42,0.15)] text-sm text-[#0D1B2A] focus:outline-none focus:border-[#C8962A] transition-colors"
+                        className="w-full px-3 py-2 rounded-xl border border-[rgba(13,27,42,0.15)] text-sm text-[#0D1B2A] bg-white focus:outline-none focus:border-[#C8962A] transition-colors"
                         required
-                      />
+                      >
+                        <option value="">Select a Subject...</option>
+                        {teacher.skills.map((skill: string) => (
+                          <option key={skill} value={skill}>
+                            {skill}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div>
                       <label className="block text-xs text-[#9CA3AF] mb-1.5" style={{ fontWeight: 600 }}>Learning Note *</label>

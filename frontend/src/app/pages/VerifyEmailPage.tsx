@@ -11,6 +11,13 @@ export function VerifyEmailPage() {
   const [fallbackUrl, setFallbackUrl] = useState(searchParams.get('fallback_url') || '');
   const [errorMessage, setErrorMessage] = useState('');
   const [resendStatus, setResendStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+
+  // OTP logic states
+  const [otp, setOtp] = useState('');
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [otpError, setOtpError] = useState('');
+  const [devOtpCode, setDevOtpCode] = useState(searchParams.get('otp_code') || '');
+
   const navigate = useNavigate();
   const { setTokens } = useAuth();
 
@@ -41,6 +48,32 @@ export function VerifyEmailPage() {
     }
   };
 
+  const handleOtpVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (otp.length !== 6) {
+      setOtpError('Please enter a valid 6-digit code');
+      return;
+    }
+    setOtpError('');
+    setVerifyingOtp(true);
+    // Temporarily set verifying state
+    const originalStatus = status;
+    setStatus('verifying');
+    try {
+      const response = await authAPI.verifyEmail({ email, otp });
+      setStatus('success');
+      if (response.access && response.refresh) {
+        setTokens(response.access, response.refresh);
+        setTimeout(() => navigate('/dashboard'), 2000);
+      }
+    } catch (err: any) {
+      setStatus(originalStatus);
+      setOtpError(err.message || 'Verification failed. Please check the code and try again.');
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
+
   const handleResend = async () => {
     if (!email || resendStatus === 'sending') return;
     setResendStatus('sending');
@@ -49,6 +82,9 @@ export function VerifyEmailPage() {
       setResendStatus('sent');
       if (response && response.verify_url) {
         setFallbackUrl(response.verify_url);
+      }
+      if (response && response.otp) {
+        setDevOtpCode(response.otp);
       }
       setTimeout(() => setResendStatus('idle'), 5000);
     } catch {
@@ -92,12 +128,61 @@ export function VerifyEmailPage() {
 
               {status === 'waiting' && (
                 <>
-                  <div className="mt-8 bg-[#F8F6F1] rounded-xl p-4 text-left space-y-3">
+                  <form onSubmit={handleOtpVerify} className="mt-8 space-y-4">
+                    <div className="text-left">
+                      <label className="block text-sm text-[#0D1B2A] mb-1.5" style={{ fontWeight: 500 }}>
+                        Enter 6-Digit Verification Code
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={6}
+                        value={otp}
+                        onChange={e => setOtp(e.target.value.replace(/\D/g, ''))}
+                        placeholder="123456"
+                        className="w-full text-center tracking-[0.5em] text-lg font-bold px-4 py-3 rounded-xl border border-[rgba(13,27,42,0.15)] bg-white text-[#0D1B2A] placeholder-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#C8962A]/30 focus:border-[#C8962A] transition-all"
+                        required
+                        disabled={verifyingOtp}
+                      />
+                      {otpError && (
+                        <p className="mt-2 text-sm text-red-600 font-medium">
+                          {otpError}
+                        </p>
+                      )}
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={verifyingOtp || otp.length !== 6}
+                      className="w-full py-3 bg-[#0D1B2A] text-white rounded-xl font-semibold hover:bg-[#1a2d45] transition-colors duration-150 disabled:opacity-50"
+                    >
+                      {verifyingOtp ? 'Verifying...' : 'Verify Code'}
+                    </button>
+                  </form>
+
+                  {devOtpCode && (
+                    <div className="mt-6 p-4 bg-amber-50 border border-amber-200 rounded-xl text-left">
+                      <p className="text-amber-800 text-xs font-semibold uppercase tracking-wider mb-1">Development Mode OTP</p>
+                      <p className="text-[#6B7280] text-xs">
+                        Use this code to verify instantly: <span className="font-mono font-bold text-sm bg-white px-2 py-0.5 border rounded text-[#0D1B2A]">{devOtpCode}</span>
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="relative my-8">
+                    <div className="absolute inset-0 flex items-center">
+                      <div className="w-full border-t border-[rgba(13,27,42,0.08)]" />
+                    </div>
+                    <div className="relative flex justify-center text-xs uppercase">
+                      <span className="bg-white px-2 text-[#9CA3AF]">Or follow verification link</span>
+                    </div>
+                  </div>
+
+                  <div className="bg-[#F8F6F1] rounded-xl p-4 text-left space-y-3">
                     <p className="text-sm text-[#0D1B2A]" style={{ fontWeight: 600 }}>What happens next?</p>
                     {[
                       { step: '1', text: 'Open the email from Muallim in your inbox' },
-                      { step: '2', text: 'Click the "Verify Email" button in the email' },
-                      { step: '3', text: "You'll be logged in automatically and redirected" },
+                      { step: '2', text: 'Type the 6-digit code from the email' },
+                      { step: '3', text: "Click 'Verify Code'. You'll be logged in" },
                     ].map(item => (
                       <div key={item.step} className="flex items-center gap-3">
                         <div className="w-6 h-6 rounded-full bg-[#0D1B2A] text-white flex items-center justify-center text-xs shrink-0">
@@ -112,13 +197,12 @@ export function VerifyEmailPage() {
                     <button
                       onClick={handleResend}
                       disabled={resendStatus === 'sending' || resendStatus === 'sent'}
-                      className={`w-full flex items-center justify-center gap-2 py-3 rounded-xl border transition-colors text-sm ${
-                        resendStatus === 'sent'
-                          ? 'border-emerald-300 bg-emerald-50 text-emerald-700 cursor-default'
-                          : resendStatus === 'error'
+                      className={`w-full flex items-center justify-center gap-2 py-3 rounded-xl border transition-colors text-sm ${resendStatus === 'sent'
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-700 cursor-default'
+                        : resendStatus === 'error'
                           ? 'border-red-300 bg-red-50 text-red-600'
                           : 'border-[rgba(13,27,42,0.15)] text-[#6B7280] hover:border-[#C8962A] hover:text-[#C8962A]'
-                      }`}
+                        }`}
                       style={{ fontWeight: 500 }}
                     >
                       {resendStatus === 'sending'
@@ -127,8 +211,8 @@ export function VerifyEmailPage() {
                       {resendStatus === 'sent'
                         ? '✓ Email resent!'
                         : resendStatus === 'error'
-                        ? 'Failed — try again'
-                        : "Didn't get it? Resend email"}
+                          ? 'Failed — try again'
+                          : "Didn't get it? Resend email"}
                     </button>
 
                     <p className="text-[#9CA3AF] text-xs">
@@ -141,7 +225,7 @@ export function VerifyEmailPage() {
                     <div className="mt-6 p-4 bg-amber-50 border border-amber-200 rounded-xl text-left">
                       <p className="text-amber-800 text-xs font-semibold uppercase tracking-wider mb-1">Development Fallback Mode</p>
                       <p className="text-[#6B7280] text-xs mb-3">
-                        SMTP credentials are not configured or email sending failed. Click below to verify instantly:
+                        SMTP credentials are not configured or email sending failed. Click below to verify instantly via link:
                       </p>
                       <a
                         href={fallbackUrl}

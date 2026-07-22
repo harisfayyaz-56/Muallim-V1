@@ -4,8 +4,8 @@ from rest_framework import filters as drf_filters
 from .models import Teacher
 
 class TeacherFilter(django_filters.FilterSet):
-    min_rate = django_filters.NumberFilter(field_name='hourly_rate', lookup_expr='gte')
-    max_rate = django_filters.NumberFilter(field_name='hourly_rate', lookup_expr='lte')
+    min_rate = django_filters.NumberFilter(field_name='max_price', lookup_expr='gte')
+    max_rate = django_filters.NumberFilter(field_name='min_price', lookup_expr='lte')
     subject = django_filters.CharFilter(method='filter_subject')
     min_rating = django_filters.NumberFilter(method='filter_min_rating')
 
@@ -35,6 +35,35 @@ class TeacherFilter(django_filters.FilterSet):
 
 
 class TeacherOrderingFilter(drf_filters.OrderingFilter):
+    def filter_queryset(self, request, queryset, view):
+        params = request.query_params.get(self.ordering_param)
+        
+        has_relevance = False
+        if params:
+            fields = [param.strip() for param in params.split(',')]
+            if 'relevance' in fields:
+                has_relevance = True
+        else:
+            # Default ordering is relevance
+            has_relevance = True
+            
+        if has_relevance:
+            from django.db.models import F, FloatField, ExpressionWrapper
+            from django.db.models.functions import Coalesce, Least
+            queryset = queryset.annotate(
+                relevance_score=ExpressionWrapper(
+                    (0.7 * Coalesce(F('rating'), 0.0)) + (0.3 * Coalesce(F('lessons_completed'), 0.0)),
+                    output_field=FloatField()
+                )
+            )
+
+        ordering = self.get_ordering(request, queryset, view)
+
+        if ordering:
+            return queryset.order_by(*ordering)
+
+        return queryset
+
     def get_ordering(self, request, queryset, view):
         params = request.query_params.get(self.ordering_param)
         if params:
@@ -56,7 +85,7 @@ class TeacherOrderingFilter(drf_filters.OrderingFilter):
                 if field in mapping:
                     ordering.append(mapping[field])
                 elif field == 'relevance':
-                    ordering.append('-rating')
+                    ordering.append('-relevance_score')
                 else:
                     # Only append if it's a valid field on the Teacher model to avoid server crashes
                     clean_field = field.lstrip('-')
@@ -64,7 +93,7 @@ class TeacherOrderingFilter(drf_filters.OrderingFilter):
                         Teacher._meta.get_field(clean_field)
                         ordering.append(field)
                     except Exception:
-                        ordering.append('-rating')
+                        ordering.append('-relevance_score')
             return ordering
-        # Default ordering if no param is provided: -rating
-        return ['-rating']
+        # Default ordering if no param is provided: -relevance_score
+        return ['-relevance_score']

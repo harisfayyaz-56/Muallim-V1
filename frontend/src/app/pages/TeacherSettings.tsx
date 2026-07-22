@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { Save, Plus, X, ChevronLeft, AlertCircle, CheckCircle, ArrowRight, ChevronDown, Check, Trash2 } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
-import { getTeacherProfile, createTeacherProfile, updateTeacherProfile, getProfile } from '../../api/profile';
+import { getTeacherProfile, createTeacherProfile, updateTeacherProfile, getProfile, getTeacherCategories } from '../../api/profile';
 import { getMyAvailability, updateMyAvailability } from '../../api/availability';
 import { DAYS_SHORT, TIME_SLOTS, EMPTY_GRID } from '../utils/availability';
 import { getTimezoneAbbr } from '../../utils/preferences';
@@ -11,20 +11,6 @@ import { getTimezoneAbbr } from '../../utils/preferences';
 const DAYS = DAYS_SHORT;
 
 const INITIAL_AVAILABILITY: Record<string, string[]> = { ...EMPTY_GRID };
-
-const ACADEMIA_SUGGESTIONS = [
-  'Mathematics', 'Physics', 'Chemistry', 'Biology', 
-  'English', 'Arabic', 'Quran', 'Programming', 
-  'Python', 'JavaScript', 'React', 'Business', 
-  'Finance', 'IELTS', 'SAT', 'IGCSE', 'A-Level', 'IB'
-];
-
-const OTHER_SUGGESTIONS = [
-  'Guitar', 'Piano', 'Violin', 'Singing',
-  'Football', 'Basketball', 'Tennis', 'Swimming',
-  'Painting', 'Drawing', 'Chess', 'Cooking', 
-  'Photography', 'Yoga'
-];
 
 
 export function TeacherSettings() {
@@ -38,6 +24,7 @@ export function TeacherSettings() {
   const [newSkill, setNewSkill] = useState('');
   const [newTag, setNewTag] = useState('');
   const [hourlyRate, setHourlyRate] = useState(100);
+  const [subjectPrices, setSubjectPrices] = useState<Record<string, number>>({});
   const [form, setForm] = useState({ headline: '', bio: '' });
   const [experienceLevel, setExperienceLevel] = useState('intermediate');
   const [saved, setSaved] = useState(false);
@@ -49,12 +36,15 @@ export function TeacherSettings() {
   const [sessionDurationSetting, setSessionDurationSetting] = useState<'30' | '60'>('60');
   const [sessionDuration, setSessionDuration] = useState<30 | 60>(60);
   const [teacherTimezone, setTeacherTimezone] = useState('Asia/Dubai');
-  
+
   // Custom availability state variables
   const [selectedSettingsDay, setSelectedSettingsDay] = useState('Mon');
   const [newStartTime, setNewStartTime] = useState('07:00');
   const [availabilityError, setAvailabilityError] = useState('');
   const [isSkillsOpen, setIsSkillsOpen] = useState(false);
+  const [skillsError, setSkillsError] = useState('');
+  const [academiaSuggestions, setAcademiaSuggestions] = useState<string[]>([]);
+  const [otherSuggestions, setOtherSuggestions] = useState<string[]>([]);
 
   const getEndTime = (startStr: string, durationMin: number) => {
     if (!startStr) return '';
@@ -153,6 +143,7 @@ export function TeacherSettings() {
           const languagesStr = tProfile.tags || tProfile.languages || '';
           setTags(languagesStr ? languagesStr.split(',').map(t => t.trim()).filter(Boolean) : []);
           setHourlyRate(Number(tProfile.hourly_rate));
+          setSubjectPrices((tProfile.subject_prices as any) || {});
           setExperienceLevel(tProfile.experience_level || 'intermediate');
           setProfileStatus(tProfile.status || 'pending');
           setRejectionReason(tProfile.rejection_reason || '');
@@ -165,6 +156,19 @@ export function TeacherSettings() {
           setHasTeacherProfile(false);
           setIsOnboarding(true);
         }
+        
+        try {
+          const cats = await getTeacherCategories();
+          if (cats && cats.length > 0) {
+            const academia = cats.filter(c => c.group === 'academia').map(c => c.label);
+            const other = cats.filter(c => c.group === 'other').map(c => c.label);
+            if (academia.length > 0) setAcademiaSuggestions(academia);
+            if (other.length > 0) setOtherSuggestions(other);
+          }
+        } catch (catErr) {
+          console.error("Failed to load backend categories:", catErr);
+        }
+
         try {
           const avail = await getMyAvailability(token);
           if (avail.grid) {
@@ -248,6 +252,7 @@ export function TeacherSettings() {
       headline: form.headline || 'Tutor',
       qualifications: form.headline || 'Tutor',
       hourly_rate: hourlyRate,
+      subject_prices: subjectPrices,
       experience_level: experienceLevel,
       categories: skills.join(', '),
       subjects: skills.join(', '),
@@ -270,7 +275,7 @@ export function TeacherSettings() {
       }
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
-      
+
       // Auto transition to next tab
       if (activeTab === 'profile') {
         setTimeout(() => {
@@ -293,8 +298,8 @@ export function TeacherSettings() {
       <div className="pt-16">
         <div className="bg-[#0D1B2A] py-10">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <Link 
-              to={isOnboarding ? "/settings" : "/teacher-dashboard"} 
+            <Link
+              to={isOnboarding ? "/settings" : "/teacher-dashboard"}
               className="inline-flex items-center gap-2 text-[#9CA3AF] hover:text-white text-sm transition-colors mb-4"
             >
               <ChevronLeft className="w-4 h-4" /> {isOnboarding ? "Back to Settings" : "Back to Dashboard"}
@@ -308,8 +313,8 @@ export function TeacherSettings() {
                 <div className="flex items-center gap-1.5 text-[#C8962A] text-xs bg-[#C8962A]/10 px-3 py-1.5 rounded-xl font-semibold border border-[#C8962A]/20">
                   <AlertCircle className="w-4 h-4" /> Onboarding — {
                     activeTab === 'profile' ? 'Step 1 of 3: Public Profile' :
-                    activeTab === 'pricing' ? 'Step 2 of 3: Set Pricing' :
-                    'Step 3 of 3: Configure Availability'
+                      activeTab === 'pricing' ? 'Step 2 of 3: Set Pricing' :
+                        'Step 3 of 3: Configure Availability'
                   }
                 </div>
               ) : profileStatus === 'approved' ? (
@@ -346,13 +351,12 @@ export function TeacherSettings() {
                   key={tab}
                   disabled={isDisabled}
                   onClick={() => setActiveTab(tab)}
-                  className={`px-5 py-3 text-sm capitalize transition-colors border-b-2 -mb-px ${
-                    activeTab === tab 
-                      ? 'border-[#C8962A] text-white' 
-                      : isDisabled 
+                  className={`px-5 py-3 text-sm capitalize transition-colors border-b-2 -mb-px ${activeTab === tab
+                      ? 'border-[#C8962A] text-white'
+                      : isDisabled
                         ? 'border-transparent text-white/20 cursor-not-allowed'
                         : 'border-transparent text-white/50 hover:text-white/70'
-                  }`}
+                    }`}
                   style={{ fontWeight: activeTab === tab ? 600 : 400 }}
                   title={isDisabled ? "Please complete and save your profile details first" : ""}
                 >
@@ -376,7 +380,7 @@ export function TeacherSettings() {
                     <label className="block text-sm text-[#0D1B2A] mb-1.5" style={{ fontWeight: 500 }}>Headline</label>
                     <input
                       value={form.headline}
-                      onChange={e => setForm({...form, headline: e.target.value})}
+                      onChange={e => setForm({ ...form, headline: e.target.value })}
                       placeholder="e.g. Senior Maths Tutor — 10 Years Experience"
                       className="w-full px-4 py-2.5 rounded-xl border border-[rgba(13,27,42,0.15)] bg-white text-[#0D1B2A] focus:outline-none focus:ring-2 focus:ring-[#C8962A]/30 focus:border-[#C8962A] transition-all text-sm"
                     />
@@ -399,7 +403,7 @@ export function TeacherSettings() {
                     <label className="block text-sm text-[#0D1B2A] mb-1.5" style={{ fontWeight: 500 }}>Bio</label>
                     <textarea
                       value={form.bio}
-                      onChange={e => setForm({...form, bio: e.target.value})}
+                      onChange={e => setForm({ ...form, bio: e.target.value })}
                       rows={5}
                       className="w-full px-4 py-2.5 rounded-xl border border-[rgba(13,27,42,0.15)] bg-white text-[#0D1B2A] focus:outline-none focus:ring-2 focus:ring-[#C8962A]/30 focus:border-[#C8962A] transition-all text-sm resize-none"
                     />
@@ -418,7 +422,7 @@ export function TeacherSettings() {
                 </div>
                 <div className="p-6 space-y-5">
                   <div>
-                    <label className="block text-sm text-[#0D1B2A] mb-2" style={{ fontWeight: 500 }}>Main Skills</label>
+                    <label className="block text-sm text-[#0D1B2A] mb-2" style={{ fontWeight: 500 }}>Main Skills (Max: 7)</label>
                     <div className="flex flex-wrap gap-2 mb-3">
                       {skills.map(skill => (
                         <span key={skill} className="flex items-center gap-1.5 px-3 py-1.5 bg-[#0D1B2A] text-white text-xs rounded-full">
@@ -438,7 +442,7 @@ export function TeacherSettings() {
                         <span className="text-[#9CA3AF]">Select skills from categories...</span>
                         <ChevronDown className="w-4 h-4 text-[#9CA3AF]" />
                       </button>
-                      
+
                       {isSkillsOpen && (
                         <>
                           <div className="fixed inset-0 z-10" onClick={() => setIsSkillsOpen(false)} />
@@ -449,22 +453,24 @@ export function TeacherSettings() {
                               <div>
                                 <h4 className="text-xs font-bold text-[#0D1B2A] mb-2 uppercase tracking-wider border-b pb-1 border-[rgba(13,27,42,0.08)]">Academia</h4>
                                 <div className="space-y-1 max-h-60 overflow-y-auto pr-1 pb-4">
-                                  {ACADEMIA_SUGGESTIONS.map(s => {
+                                  {academiaSuggestions.map(s => {
                                     const alreadyAdded = skills.includes(s);
                                     return (
                                       <button
                                         key={s}
                                         type="button"
                                         onClick={() => {
+                                          setSkillsError('');
                                           if (alreadyAdded) {
                                             setSkills(skills.filter(x => x !== s));
                                           } else {
+                                            if (skills.length >= 7) { setSkillsError('You can add a maximum of 7 subjects.'); return; }
+                                            if (s.length > 128) { setSkillsError('Each subject must be 128 characters or less.'); return; }
                                             setSkills([...skills, s]);
                                           }
                                         }}
-                                        className={`w-full text-left px-3 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between ${
-                                          alreadyAdded ? 'bg-[#F8F6F1] text-[#C8962A] font-semibold' : 'text-[#0D1B2A] hover:bg-[#F8F6F1]'
-                                        }`}
+                                        className={`w-full text-left px-3 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between ${alreadyAdded ? 'bg-[#F8F6F1] text-[#C8962A] font-semibold' : 'text-[#0D1B2A] hover:bg-[#F8F6F1]'
+                                          }`}
                                       >
                                         <span>{s}</span>
                                         {alreadyAdded && <Check className="w-3.5 h-3.5 text-[#C8962A]" />}
@@ -478,22 +484,24 @@ export function TeacherSettings() {
                               <div>
                                 <h4 className="text-xs font-bold text-[#0D1B2A] mb-2 uppercase tracking-wider border-b pb-1 border-[rgba(13,27,42,0.08)]">Other Activities</h4>
                                 <div className="space-y-1 max-h-60 overflow-y-auto pr-1 pb-4">
-                                  {OTHER_SUGGESTIONS.map(s => {
+                                  {otherSuggestions.map(s => {
                                     const alreadyAdded = skills.includes(s);
                                     return (
                                       <button
                                         key={s}
                                         type="button"
                                         onClick={() => {
+                                          setSkillsError('');
                                           if (alreadyAdded) {
                                             setSkills(skills.filter(x => x !== s));
                                           } else {
+                                            if (skills.length >= 7) { setSkillsError('You can add a maximum of 7 subjects.'); return; }
+                                            if (s.length > 128) { setSkillsError('Each subject must be 128 characters or less.'); return; }
                                             setSkills([...skills, s]);
                                           }
                                         }}
-                                        className={`w-full text-left px-3 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between ${
-                                          alreadyAdded ? 'bg-[#F8F6F1] text-[#C8962A] font-semibold' : 'text-[#0D1B2A] hover:bg-[#F8F6F1]'
-                                        }`}
+                                        className={`w-full text-left px-3 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between ${alreadyAdded ? 'bg-[#F8F6F1] text-[#C8962A] font-semibold' : 'text-[#0D1B2A] hover:bg-[#F8F6F1]'
+                                          }`}
                                       >
                                         <span>{s}</span>
                                         {alreadyAdded && <Check className="w-3.5 h-3.5 text-[#C8962A]" />}
@@ -520,8 +528,12 @@ export function TeacherSettings() {
                           onKeyDown={e => {
                             if (e.key === 'Enter') {
                               e.preventDefault();
-                              if (newSkill.trim() && !skills.includes(newSkill.trim())) {
-                                setSkills([...skills, newSkill.trim()]);
+                              setSkillsError('');
+                              const val = newSkill.trim();
+                              if (val && !skills.includes(val)) {
+                                if (skills.length >= 7) { setSkillsError('You can add a maximum of 7 subjects.'); return; }
+                                if (val.length > 128) { setSkillsError('Each subject must be 128 characters or less.'); return; }
+                                setSkills([...skills, val]);
                                 setNewSkill('');
                               }
                             }
@@ -531,8 +543,12 @@ export function TeacherSettings() {
                         <button
                           type="button"
                           onClick={() => {
-                            if (newSkill.trim() && !skills.includes(newSkill.trim())) {
-                              setSkills([...skills, newSkill.trim()]);
+                            setSkillsError('');
+                            const val = newSkill.trim();
+                            if (val && !skills.includes(val)) {
+                              if (skills.length >= 7) { setSkillsError('You can add a maximum of 7 subjects.'); return; }
+                              if (val.length > 128) { setSkillsError('Each subject must be 128 characters or less.'); return; }
+                              setSkills([...skills, val]);
                               setNewSkill('');
                             }
                           }}
@@ -542,6 +558,9 @@ export function TeacherSettings() {
                         </button>
                       </div>
                     </div>
+                    {skillsError && (
+                      <p className="text-red-500 text-xs mt-2 flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5" /> {skillsError}</p>
+                    )}
                   </div>
 
                   <div>
@@ -560,12 +579,12 @@ export function TeacherSettings() {
                       <input
                         value={newTag}
                         onChange={e => setNewTag(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Enter' && newTag.trim()) { setTags([...tags, newTag.trim()]); setNewTag(''); }}}
+                        onKeyDown={e => { if (e.key === 'Enter' && newTag.trim()) { setTags([...tags, newTag.trim()]); setNewTag(''); } }}
                         placeholder="Add a tag (e.g. IGCSE, Beginner Friendly)..."
                         className="flex-1 px-4 py-2 rounded-xl border border-[rgba(13,27,42,0.15)] text-sm text-[#0D1B2A] focus:outline-none focus:border-[#C8962A] transition-colors"
                       />
                       <button
-                        onClick={() => { if (newTag.trim()) { setTags([...tags, newTag.trim()]); setNewTag(''); }}}
+                        onClick={() => { if (newTag.trim()) { setTags([...tags, newTag.trim()]); setNewTag(''); } }}
                         className="p-2 bg-[#F8F6F1] border border-[rgba(13,27,42,0.15)] text-[#0D1B2A] rounded-xl hover:bg-[#F0ECE4] transition-colors"
                       >
                         <Plus className="w-4 h-4" />
@@ -619,6 +638,54 @@ export function TeacherSettings() {
                   </div>
                   <p className="text-xs text-[#9CA3AF] mt-2">Minimum AED 50/hour · Recommended range: AED 80–300/hour</p>
                 </div>
+
+                {skills.length > 0 && (
+                  <div className="border-t border-[rgba(13,27,42,0.06)] pt-6 space-y-4">
+                    <h3 style={{ fontFamily: 'Fraunces, serif', fontWeight: 600, fontSize: '1rem', color: '#0D1B2A' }}>
+                      Custom Pricing per Subject
+                    </h3>
+                    <p className="text-xs text-[#9CA3AF] mt-0.5">
+                      Set a custom hourly rate for each of your subjects. If left blank, it will default to your base hourly rate.
+                    </p>
+                    
+                    <div className="space-y-3">
+                      {skills.map(subjectName => {
+                        const val = subjectPrices[subjectName] !== undefined && subjectPrices[subjectName] !== null ? subjectPrices[subjectName] : '';
+                        return (
+                          <div key={subjectName} className="flex items-center justify-between gap-4 p-3.5 bg-[#F8F6F1] rounded-xl border border-[rgba(13,27,42,0.04)]">
+                            <span className="text-sm font-semibold text-[#0D1B2A]">{subjectName}</span>
+                            <div className="flex items-center gap-3">
+                              <div className="relative max-w-[140px]">
+                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9CA3AF] text-xs font-bold">AED</span>
+                                <input
+                                  type="number"
+                                  placeholder={String(hourlyRate)}
+                                  value={val}
+                                  onChange={e => {
+                                    const rawVal = e.target.value;
+                                    setSubjectPrices(prev => {
+                                      const next = { ...prev };
+                                      if (rawVal === '') {
+                                        delete next[subjectName];
+                                      } else {
+                                        next[subjectName] = Number(rawVal);
+                                      }
+                                      return next;
+                                    });
+                                  }}
+                                  min={50}
+                                  max={1000}
+                                  className="w-full pl-11 pr-3 py-2 rounded-lg border border-[rgba(13,27,42,0.15)] bg-white text-[#0D1B2A] focus:outline-none focus:border-[#C8962A] text-sm text-right font-semibold"
+                                />
+                              </div>
+                              <span className="text-[#9CA3AF] text-xs">/ hr</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <div className="bg-[#F8F6F1] rounded-xl p-5 space-y-3">
                   <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>How students see your pricing</p>
@@ -695,11 +762,10 @@ export function TeacherSettings() {
                         key={day}
                         type="button"
                         onClick={() => setSelectedSettingsDay(day)}
-                        className={`flex flex-col items-center min-w-[70px] px-3 py-2.5 rounded-xl transition-all ${
-                          selectedSettingsDay === day
+                        className={`flex flex-col items-center min-w-[70px] px-3 py-2.5 rounded-xl transition-all ${selectedSettingsDay === day
                             ? 'bg-[#0D1B2A] text-white shadow-sm'
                             : 'bg-[#F8F6F1] text-[#6B7280] hover:bg-[#F0ECE4] hover:text-[#0D1B2A]'
-                        }`}
+                          }`}
                       >
                         <span className="text-[10px] font-semibold tracking-wider uppercase">{day}</span>
                         <span className="text-sm font-bold mt-1" style={{ fontFamily: 'Fraunces, serif' }}>
@@ -716,7 +782,7 @@ export function TeacherSettings() {
                     <h3 className="text-sm text-[#0D1B2A] font-semibold mb-4 flex items-center gap-1.5">
                       <Plus className="w-4 h-4 text-[#C8962A]" /> Add {sessionDuration}min Slot for {selectedSettingsDay}
                     </h3>
-                    
+
                     <div className="space-y-4">
                       <div>
                         <label className="block text-xs text-[#6B7280] mb-1.5" style={{ fontWeight: 500 }}>Start Time</label>
@@ -779,7 +845,7 @@ export function TeacherSettings() {
                             const end = isString ? getEndTime(slot, sessionDuration) : slot.end;
                             const diff = getSlotDuration(slot);
 
-                             return (
+                            return (
                               <div
                                 key={idx}
                                 className="flex items-center justify-between px-4 py-2.5 bg-white border border-[rgba(13,27,42,0.06)] rounded-xl hover:shadow-sm transition-all"
@@ -822,8 +888,8 @@ export function TeacherSettings() {
                   className={`flex items-center gap-2 px-5 py-2 rounded-xl text-sm transition-colors ${saved ? 'bg-emerald-500 text-white' : 'bg-[#0D1B2A] text-white hover:bg-[#1a2d45]'}`}
                   style={{ fontWeight: 600 }}
                 >
-                  {saved 
-                    ? (isOnboarding ? '✓ Onboarding Complete!' : '✓ Saved') 
+                  {saved
+                    ? (isOnboarding ? '✓ Onboarding Complete!' : '✓ Saved')
                     : (isOnboarding ? <><Check className="w-4 h-4" /> Complete Onboarding & Submit</> : <><Save className="w-4 h-4" /> Save Schedule</>)
                   }
                 </button>

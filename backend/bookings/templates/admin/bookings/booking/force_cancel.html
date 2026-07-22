@@ -1,0 +1,30 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<form action="" method="post"
+    style="max-width: 600px; margin: 20px auto; background: #ffffff; padding: 25px; border-radius: 8px; box-shadow: 0 2px 8px rgba(182, 21, 21, 0.766);">
+    {% csrf_token %}
+    <h2 style="color: #000;"><strong>Force-Cancel Booking #{{ booking.id }}</strong></h2>
+    <p style="margin-bottom: 20px; color: #666;">
+        You are about to force-cancel the booking for <strong>{{ booking.subject }}</strong>
+        between student <strong>{{ booking.student.get_full_name }}</strong> and teacher
+        <strong>{{ booking.teacher.user.get_full_name }}</strong>.
+        This will issue a full refund to the student.
+    </p>
+
+    <div style="margin-bottom: 20px;">
+        <label for="reason" style="display: block; font-weight: bold; margin-bottom: 8px; color: #333;">Reason for
+            force-cancellation:</label>
+        <textarea id="reason" name="reason" rows="4"
+            style="width: 100%; border: 1px solid #ccc; border-radius: 4px; padding: 10px; font-family: sans-serif;"
+            required placeholder="Enter the exceptional reason for cancellation..."></textarea>
+    </div>
+
+    <div style="display: flex; gap: 10px; justify-content: flex-end;">
+        <a href="{% url 'admin:bookings_booking_changelist' %}"
+            style="padding: 10px 15px; border-radius: 4px; background: #eee; color: #333; text-decoration: none;">Cancel</a>
+        <button type="submit"
+            style="padding: 10px 15px; border-radius: 4px; background: #f44336; color: white; border: none; font-weight: bold; cursor: pointer;">Confirm
+            Force Cancel</button>
+    </div>
+</form>
+{% endblock %}
