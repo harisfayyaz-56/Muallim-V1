@@ -929,6 +929,190 @@ class CancellationAndNoShowTests(TestCase):
         self.teacher.refresh_from_db()
         self.assertEqual(self.teacher.reputation_score, 100)
 
+    def test_admin_metrics(self):
+        # Create an admin user
+        admin_user = User.objects.create_superuser(
+            username='admin_test',
+            email='admin_test@example.com',
+            password='password123'
+        )
+        
+        from django.utils import timezone
+        
+        # 1. Create a completed booking and associated payment
+        booking_c = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Lesson',
+            scheduled_date=timezone.now() - timedelta(days=1),
+            duration_minutes=60,
+            amount=100.00,
+            status='completed',
+            completed_at=timezone.now() - timedelta(days=1),
+            tutoring_mode='remote'
+        )
+        Payment.objects.create(
+            booking=booking_c,
+            student=self.student_user,
+            teacher=self.teacher,
+            amount=100.00,
+            commission=12.00,
+            teacher_earns=88.00,
+            payment_method='mock',
+            payment_status='released_mock',
+            transaction_id='tx_c1'
+        )
+        
+        # 2. Create a cancelled booking with fee
+        booking_can = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Science Lesson',
+            scheduled_date=timezone.now() - timedelta(days=2),
+            duration_minutes=60,
+            amount=100.00,
+            status='cancelled',
+            cancellation_fee=25.00,
+            refund_amount=75.00,
+            tutoring_mode='remote'
+        )
+        Payment.objects.create(
+            booking=booking_can,
+            student=self.student_user,
+            teacher=self.teacher,
+            amount=25.00,
+            commission=3.00,
+            teacher_earns=22.00,
+            payment_method='mock',
+            payment_status='released_mock',
+            transaction_id='tx_can1'
+        )
+
+        # 3. Create a pending booking in escrow
+        booking_p = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='English Lesson',
+            scheduled_date=timezone.now() + timedelta(days=1),
+            duration_minutes=60,
+            amount=120.00,
+            status='pending',
+            tutoring_mode='remote'
+        )
+        Payment.objects.create(
+            booking=booking_p,
+            student=self.student_user,
+            teacher=self.teacher,
+            amount=120.00,
+            commission=14.40,
+            teacher_earns=105.60,
+            payment_method='mock',
+            payment_status='holding_mock',
+            transaction_id='tx_p1'
+        )
+
+        # Non-admin request should fail
+        self.client.force_authenticate(user=self.student_user)
+        response = self.client.get('/api/bookings/admin_metrics/')
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Admin request should succeed
+        self.client.force_authenticate(user=admin_user)
+        response = self.client.get('/api/bookings/admin_metrics/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        self.assertEqual(response.data['sessions_booked'], 3)
+        self.assertEqual(response.data['sessions_completed'], 1)
+        self.assertEqual(response.data['sessions_cancelled'], 1)
+        self.assertEqual(response.data['cancellation_rate'], 33.33)
+        # Gross volume = sum of payment amounts (100.00 + 25.00 + 120.00 = 245.00)
+        self.assertEqual(response.data['gross_volume'], 245.00)
+        # Platform revenue = commissions (12.00 + 3.00 + 14.40 = 29.40)
+        self.assertEqual(response.data['platform_revenue'], 29.40)
+        # Paid payouts = released_mock (88.00 + 22.00 = 110.00)
+        self.assertEqual(response.data['paid_payouts'], 110.00)
+        # Pending payouts = holding_mock (105.60)
+        self.assertEqual(response.data['pending_payouts'], 105.60)
+
+        # Check date range filtering
+        start_date = (timezone.now() - timedelta(days=1, hours=12)).isoformat()
+        end_date = (timezone.now() + timedelta(days=2)).isoformat()
+        response_range = self.client.get('/api/bookings/admin_metrics/', {
+            'start_date': start_date,
+            'end_date': end_date
+        })
+        # Should exclude booking_can (which was 2 days ago)
+        self.assertEqual(response_range.data['sessions_booked'], 2)
+
+    def test_admin_force_cancel(self):
+        admin_user = User.objects.create_superuser(
+            username='admin_cancel_test',
+            email='admin_cancel_test@example.com',
+            password='password123'
+        )
+        
+        booking = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Science Lesson',
+            scheduled_date=timezone.now() + timedelta(days=2),
+            duration_minutes=60,
+            amount=100.00,
+            status='approved',
+            tutoring_mode='remote'
+        )
+        Payment.objects.create(
+            booking=booking,
+            student=self.student_user,
+            teacher=self.teacher,
+            amount=100.00,
+            commission=12.00,
+            teacher_earns=88.00,
+            payment_method='mock',
+            payment_status='holding_mock',
+            transaction_id='tx_force_c1'
+        )
+
+        # 1. Non-admin should fail to force-cancel
+        self.client.force_authenticate(user=self.student_user)
+        response = self.client.post(f'/api/bookings/{booking.id}/force_cancel/', {'reason': 'exceptional issue'})
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+        # 2. Admin should fail if reason is missing
+        self.client.force_authenticate(user=admin_user)
+        response = self.client.post(f'/api/bookings/{booking.id}/force_cancel/', {'reason': ''})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 3. Admin should succeed with a valid reason
+        response = self.client.post(f'/api/bookings/{booking.id}/force_cancel/', {'reason': 'Tutor is sick and student requested refund'})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, 'cancelled')
+        self.assertEqual(booking.rejection_reason, 'Force-cancelled by Admin: Tutor is sick and student requested refund')
+        self.assertEqual(float(booking.refund_amount), 100.00)
+        self.assertEqual(float(booking.cancellation_fee), 0.00)
+        self.assertEqual(booking.payment.payment_status, 'refunded_mock')
+
+        # 4. Completed bookings cannot be cancelled
+        booking_completed = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Art Lesson',
+            scheduled_date=timezone.now() - timedelta(days=5),
+            duration_minutes=60,
+            amount=100.00,
+            status='completed',
+            completed_at=timezone.now() - timedelta(days=5),
+            tutoring_mode='remote'
+        )
+        response = self.client.post(f'/api/bookings/{booking_completed.id}/force_cancel/', {'reason': 'Cannot cancel this'})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['detail'], 'Completed bookings cannot be cancelled.')
+
+
+
+
 
 
 
