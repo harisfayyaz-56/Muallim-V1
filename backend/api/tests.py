@@ -428,6 +428,32 @@ class UserManagementTests(TestCase):
         slots_60_after = resp_60_after.data['slots']
         self.assertEqual(len(slots_60_after), 0)
 
+    def test_weekly_slots(self):
+        # Create availability for Tuesday (future date 2028-06-20)
+        from users.models import TeacherAvailability
+        from datetime import time
+        TeacherAvailability.objects.create(
+            teacher=self.teacher,
+            day_of_week='tuesday',
+            start_time=time(10, 0),
+            end_time=time(11, 0),
+            is_available=True
+        )
+        
+        future_date_str = '2028-06-20'
+        weekly_slots_url = f'/api/teacher/{self.teacher.id}/weekly_slots/'
+        
+        resp = self.client.get(weekly_slots_url, {'date': future_date_str, 'duration': '60'})
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn('slots_by_date', resp.data)
+        # Should contain 8 days of slots (2028-06-20 to 2028-06-27)
+        self.assertEqual(len(resp.data['slots_by_date']), 8)
+        self.assertIn(future_date_str, resp.data['slots_by_date'])
+        # The start date's slots should match the tuesday slots we set up (10:00 - 11:00)
+        tuesday_slots = resp.data['slots_by_date'][future_date_str]
+        self.assertEqual(len(tuesday_slots), 1)
+        self.assertEqual(tuesday_slots[0]['time'], '10:00')
+
     def test_booking_requires_learning_notes(self):
         # Create a weekly availability
         TeacherAvailability.objects.create(

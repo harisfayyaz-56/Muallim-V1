@@ -264,13 +264,13 @@ class TeacherViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         from rest_framework.permissions import AllowAny, IsAuthenticated
-        if self.action in ['list', 'retrieve', 'availability', 'slots', 'categories']:
+        if self.action in ['list', 'retrieve', 'availability', 'slots', 'categories', 'weekly_slots']:
             return [AllowAny()]
         return [IsAuthenticated()]
 
     def get_queryset(self):
         from .models import Teacher
-        if self.action in ['list', 'retrieve', 'categories', 'availability', 'slots']:
+        if self.action in ['list', 'retrieve', 'categories', 'availability', 'slots', 'weekly_slots']:
             if self.request.user.is_authenticated and (self.request.user.is_staff or self.request.user.is_superuser):
                 qs = Teacher.objects.all()
             else:
@@ -287,7 +287,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
     def get_object(self):
         from .models import Teacher
         from django.shortcuts import get_object_or_404
-        if self.action in ['retrieve', 'approve', 'reject', 'availability', 'slots']:
+        if self.action in ['retrieve', 'approve', 'reject', 'availability', 'slots', 'weekly_slots']:
             lookup_url_kwarg = self.lookup_url_kwarg or self.lookup_field
             val = self.kwargs[lookup_url_kwarg]
             try:
@@ -625,4 +625,59 @@ class TeacherViewSet(viewsets.ModelViewSet):
             'teacher_timezone': get_teacher_timezone(teacher),
             'viewer_timezone': viewer_tz,
             'slots': slots,
+        })
+
+    @action(detail=True, methods=['get'])
+    def weekly_slots(self, request, pk=None):
+        """Get bookable slots for a week (given date + next 7 days), excluding booked times."""
+        from datetime import datetime, time, timedelta
+        from zoneinfo import ZoneInfo
+        from bookings.utils import generate_slots_for_date, get_teacher_timezone
+
+        teacher = self.get_object()
+        date_str = request.query_params.get('date')
+        duration = int(request.query_params.get('duration', 60))
+        viewer_tz = request.query_params.get('timezone', get_teacher_timezone(teacher))
+
+        if not date_str:
+            target_date = timezone.now().date()
+        else:
+            try:
+                target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+            except ValueError:
+                return Response({'detail': 'Invalid date format. Use YYYY-MM-DD'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Query all active bookings for the entire 8-day range to optimize database hits
+        start_dt = datetime.combine(target_date - timedelta(days=1), time.min, tzinfo=ZoneInfo('UTC'))
+        end_dt = datetime.combine(target_date + timedelta(days=8), time.max, tzinfo=ZoneInfo('UTC'))
+
+        active_bookings = list(teacher.bookings.exclude(
+            status__in=['cancelled', 'no_show', 'rejected', 'completed']
+        ).filter(
+            scheduled_date__range=(start_dt, end_dt),
+        ))
+
+        slots_by_date = {}
+        for i in range(8):
+            day = target_date + timedelta(days=i)
+            day_str = day.strftime('%Y-%m-%d')
+            
+            # Filter in-memory to save query roundtrips
+            day_start_dt = datetime.combine(day - timedelta(days=1), time.min, tzinfo=ZoneInfo('UTC'))
+            day_end_dt = datetime.combine(day + timedelta(days=2), time.max, tzinfo=ZoneInfo('UTC'))
+            
+            day_bookings = [
+                b for b in active_bookings 
+                if day_start_dt <= b.scheduled_date <= day_end_dt
+            ]
+            
+            day_slots = generate_slots_for_date(teacher, day, duration, viewer_tz, day_bookings)
+            slots_by_date[day_str] = day_slots
+
+        return Response({
+            'start_date': target_date.strftime('%Y-%m-%d'),
+            'duration': duration,
+            'teacher_timezone': get_teacher_timezone(teacher),
+            'viewer_timezone': viewer_tz,
+            'slots_by_date': slots_by_date,
         })
