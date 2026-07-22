@@ -161,7 +161,7 @@ export function SearchPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="flex gap-8">
           {/* Sidebar Filters */}
-          <aside className={`w-72 shrink-0 space-y-6 ${showFilters ? 'block' : 'hidden lg:block'}`}>
+          <aside className={`w-72 shrink-0 space-y-6 sticky top-28 max-h-[calc(100vh-9rem)] overflow-y-auto pr-2 ${showFilters ? 'block' : 'hidden lg:block'}`}>
             {/* Subject */}
             <div className="bg-[#F8F6F1] rounded-2xl p-5">
               <h4 className="text-[#0D1B2A] mb-4" style={{ fontWeight: 600, fontSize: '0.9rem' }}>Subject</h4>
