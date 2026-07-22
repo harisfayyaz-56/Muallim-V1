@@ -139,8 +139,8 @@ class RegisterView(APIView):
             'email_verified': False,
             'email_sent': email_info['sent']
         }
-        
-        if settings.DEBUG:
+
+        if settings.DEBUG and not email_info['sent']:
             resp_data['verify_url'] = email_info['verify_url']
             resp_data['otp'] = email_info['otp']
 
