@@ -219,6 +219,7 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
         reason = request.data.get('reason', '')
         booking.status = 'rejected'
         booking.rejection_reason = reason
+        booking.meeting_link = ''
         booking.save()
         
         if hasattr(booking, 'payment'):
@@ -264,6 +265,7 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             booking.refund_amount = booking.amount
             
         booking.status = 'cancelled'
+        booking.meeting_link = ''
         booking.save()
         
         if hasattr(booking, 'payment'):
@@ -405,6 +407,34 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             
         booking.extra_payment_status = 'completed'
         booking.save()
+        return Response(BookingSerializer(booking, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def force_cancel(self, request, pk=None):
+        booking = self.get_object()
+        user = request.user
+        if not (user.is_staff or user.is_superuser):
+            return Response({'detail': 'Only administrators can force-cancel bookings.'}, status=status.HTTP_403_FORBIDDEN)
+            
+        if booking.status == 'completed':
+            return Response({'detail': 'Completed bookings cannot be cancelled.'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        reason = request.data.get('reason', '')
+        if not reason or not reason.strip():
+            return Response({'detail': 'A reason for force-cancellation is required.'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        booking.status = 'cancelled'
+        booking.rejection_reason = f"Force-cancelled by Admin: {reason}"
+        booking.meeting_link = ''
+        booking.cancellation_fee = Decimal('0.00')
+        booking.refund_amount = booking.amount
+        booking.save()
+        
+        if hasattr(booking, 'payment'):
+            payment = booking.payment
+            payment.payment_status = 'refunded_mock'
+            payment.save()
+            
         return Response(BookingSerializer(booking, context={'request': request}).data)
 
     @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
@@ -595,4 +625,76 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             'total_earnings': float(round(total_earnings, 2)),
             'upcoming_sessions': upcoming_count,
             'monthly_earnings': float(round(monthly_earnings, 2))
+        })
+
+    @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated])
+    def admin_metrics(self, request):
+        user = request.user
+        if not (user.is_staff or user.is_superuser):
+            return Response({'detail': 'Only administrators can access admin metrics.'}, status=status.HTTP_403_FORBIDDEN)
+            
+        start_date_str = request.query_params.get('start_date')
+        end_date_str = request.query_params.get('end_date')
+        
+        bookings_qs = Booking.objects.all()
+        payments_qs = Payment.objects.all()
+        
+        from django.utils.dateparse import parse_date, parse_datetime
+        from datetime import datetime, time
+        
+        if start_date_str:
+            start_dt = parse_datetime(start_date_str)
+            if not start_dt:
+                start_d = parse_date(start_date_str)
+                if start_d:
+                    start_dt = timezone.make_aware(datetime.combine(start_d, time.min))
+            if start_dt:
+                bookings_qs = bookings_qs.filter(scheduled_date__gte=start_dt)
+                payments_qs = payments_qs.filter(created_at__gte=start_dt)
+                
+        if end_date_str:
+            end_dt = parse_datetime(end_date_str)
+            if not end_dt:
+                end_d = parse_date(end_date_str)
+                if end_d:
+                    end_dt = timezone.make_aware(datetime.combine(end_d, time.max))
+            if end_dt:
+                bookings_qs = bookings_qs.filter(scheduled_date__lte=end_dt)
+                payments_qs = payments_qs.filter(created_at__lte=end_dt)
+                
+        # 1. Sessions booked vs completed
+        sessions_booked = bookings_qs.count()
+        sessions_completed = bookings_qs.filter(status='completed').count()
+        
+        # 2. Cancellation rate
+        sessions_cancelled = bookings_qs.filter(status='cancelled').count()
+        cancellation_rate = 0.0
+        if sessions_booked > 0:
+            cancellation_rate = round((sessions_cancelled / sessions_booked) * 100.0, 2)
+            
+        # 3. Gross volume (AED)
+        from django.db.models import Sum
+        gross_volume_payments = payments_qs.exclude(payment_status__in=['failed', 'failed_mock']).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+        gross_volume_bookings = bookings_qs.exclude(status__in=['rejected']).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+        gross_extra_bookings = bookings_qs.filter(extra_payment_status='completed').aggregate(total=Sum('extra_amount'))['total'] or Decimal('0.00')
+        
+        gross_volume = float(round(gross_volume_payments, 2))
+        
+        # 4. Platform revenue (fees collected)
+        platform_revenue = payments_qs.exclude(payment_status__in=['failed', 'failed_mock']).aggregate(total=Sum('commission'))['total'] or Decimal('0.00')
+        
+        # 5. Pending teacher payouts vs paid payouts
+        paid_payouts = payments_qs.filter(payment_status='released_mock').aggregate(total=Sum('teacher_earns'))['total'] or Decimal('0.00')
+        pending_payouts = payments_qs.filter(payment_status='holding_mock').aggregate(total=Sum('teacher_earns'))['total'] or Decimal('0.00')
+        
+        return Response({
+            'sessions_booked': sessions_booked,
+            'sessions_completed': sessions_completed,
+            'sessions_cancelled': sessions_cancelled,
+            'cancellation_rate': cancellation_rate,
+            'gross_volume': gross_volume,
+            'gross_volume_bookings': float(round(gross_volume_bookings + gross_extra_bookings, 2)),
+            'platform_revenue': float(round(platform_revenue, 2)),
+            'paid_payouts': float(round(paid_payouts, 2)),
+            'pending_payouts': float(round(pending_payouts, 2)),
         })
