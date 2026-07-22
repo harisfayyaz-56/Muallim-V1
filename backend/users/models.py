@@ -149,12 +149,13 @@ class Teacher(models.Model):
             if not isinstance(self.subject_prices, dict) or item not in self.subject_prices:
                 prices.append(float(self.hourly_rate))
                 
-        if not prices:
-            prices.append(float(self.hourly_rate))
+        valid_prices = [p for p in prices if p > 0]
+        if not valid_prices:
+            valid_prices = prices if prices else [float(self.hourly_rate)]
             
         from decimal import Decimal
-        self.min_price = Decimal(str(round(min(prices), 2)))
-        self.max_price = Decimal(str(round(max(prices), 2)))
+        self.min_price = Decimal(str(round(min(valid_prices), 2)))
+        self.max_price = Decimal(str(round(max(valid_prices), 2)))
 
         super().save(*args, **kwargs)
 

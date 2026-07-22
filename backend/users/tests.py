@@ -2,6 +2,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from datetime import timedelta
+from unittest.mock import patch
 from rest_framework import status
 from rest_framework.test import APIClient
 from users.models import UserProfile, Teacher
@@ -30,6 +31,23 @@ class EmailVerificationOTPTests(TestCase):
         self.assertIsNotNone(user.profile.email_otp)
         self.assertEqual(len(user.profile.email_otp), 6)
         self.assertIsNotNone(user.profile.otp_created_at)
+
+    @patch('users.auth_views.send_mail')
+    def test_registration_does_not_return_debug_fallback_when_email_sent(self, mock_send_mail):
+        mock_send_mail.return_value = 1
+
+        response = self.client.post('/api/auth/register/', {
+            'email': 'smtpworking@example.com',
+            'password': 'password123',
+            'password2': 'password123',
+            'first_name': 'Smtp',
+            'last_name': 'User'
+        })
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(response.data['email_sent'])
+        self.assertNotIn('verify_url', response.data)
+        self.assertNotIn('otp', response.data)
 
     def test_verify_email_with_otp_success(self):
         # Register a user
