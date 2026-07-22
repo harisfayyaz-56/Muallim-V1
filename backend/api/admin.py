@@ -321,7 +321,7 @@ class BookingCategoryFilter(admin.SimpleListFilter):
 
 @admin.register(Booking)
 class BookingAdmin(admin.ModelAdmin):
-    list_display = ('id', 'get_student', 'get_teacher', 'subject', 'status_badge', 'meeting_link_status', 'get_payment_status', 'scheduled_date', 'amount')
+    list_display = ('id', 'get_student', 'get_teacher', 'subject', 'status_badge', 'meeting_link_status', 'get_payment_status', 'scheduled_date', 'amount', 'force_cancel_button')
     list_filter = (BookingCategoryFilter, 'status', 'payment__payment_status', 'scheduled_date', 'created_at')
     search_fields = (
         'student__username', 'student__email', 'student__profile__phone',
@@ -339,6 +339,70 @@ class BookingAdmin(admin.ModelAdmin):
         ('Timestamps', {'fields': ('created_at', 'updated_at', 'completed_at'), 'classes': ('collapse',)}),
     )
     actions = ['retry_meeting_link_generation']
+
+    def changelist_view(self, request, extra_context=None):
+        from django.db.models import Sum
+        from decimal import Decimal
+        
+        # Get filtered queryset based on admin search and filters
+        cl = self.get_changelist_instance(request)
+        queryset = cl.get_queryset(request)
+        
+        sessions_booked = queryset.count()
+        sessions_completed = queryset.filter(status='completed').count()
+        sessions_cancelled = queryset.filter(status='cancelled').count()
+        
+        cancellation_rate = 0.0
+        if sessions_booked > 0:
+            cancellation_rate = round((sessions_cancelled / sessions_booked) * 100.0, 2)
+            
+        # Get related payments for the filtered bookings
+        booking_ids = queryset.values_list('id', flat=True)
+        payments = Payment.objects.filter(booking_id__in=booking_ids)
+        
+        gross_volume = payments.exclude(payment_status__in=['failed', 'failed_mock']).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+        platform_revenue = payments.exclude(payment_status__in=['failed', 'failed_mock']).aggregate(total=Sum('commission'))['total'] or Decimal('0.00')
+        paid_payouts = payments.filter(payment_status='released_mock').aggregate(total=Sum('teacher_earns'))['total'] or Decimal('0.00')
+        pending_payouts = payments.filter(payment_status='holding_mock').aggregate(total=Sum('teacher_earns'))['total'] or Decimal('0.00')
+        
+        metrics_html = format_html(
+            """
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 25px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+                <div style="background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border-left: 4px solid #C8962A;">
+                    <div style="font-size: 11px; text-transform: uppercase; color: #888; font-weight: bold; margin-bottom: 5px;">Booked vs Completed</div>
+                    <div style="font-size: 20px; font-weight: bold; color: #333;">{} <span style="font-size: 14px; font-weight: normal; color: #666;">booked</span> / {} <span style="font-size: 14px; font-weight: normal; color: #666;">completed</span></div>
+                </div>
+                <div style="background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border-left: 4px solid #f44336;">
+                    <div style="font-size: 11px; text-transform: uppercase; color: #888; font-weight: bold; margin-bottom: 5px;">Cancellation Rate</div>
+                    <div style="font-size: 20px; font-weight: bold; color: #333;">{}% <span style="font-size: 14px; font-weight: normal; color: #666;">({} cancelled)</span></div>
+                </div>
+                <div style="background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border-left: 4px solid #4CAF50;">
+                    <div style="font-size: 11px; text-transform: uppercase; color: #888; font-weight: bold; margin-bottom: 5px;">Gross Volume</div>
+                    <div style="font-size: 20px; font-weight: bold; color: #4CAF50;">{} AED</div>
+                </div>
+                <div style="background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border-left: 4px solid #2196F3;">
+                    <div style="font-size: 11px; text-transform: uppercase; color: #888; font-weight: bold; margin-bottom: 5px;">Platform Revenue</div>
+                    <div style="font-size: 20px; font-weight: bold; color: #2196F3;">{} AED</div>
+                </div>
+                <div style="background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border-left: 4px solid #9C27B0;">
+                    <div style="font-size: 11px; text-transform: uppercase; color: #888; font-weight: bold; margin-bottom: 5px;">Payouts (Paid vs Pending)</div>
+                    <div style="font-size: 20px; font-weight: bold; color: #333;">{} AED <span style="font-size: 12px; color: green; font-weight: normal;">paid</span> / {} AED <span style="font-size: 12px; color: orange; font-weight: normal;">pending</span></div>
+                </div>
+            </div>
+            """,
+            sessions_booked,
+            sessions_completed,
+            cancellation_rate,
+            sessions_cancelled,
+            float(round(gross_volume, 2)),
+            float(round(platform_revenue, 2)),
+            float(round(paid_payouts, 2)),
+            float(round(pending_payouts, 2))
+        )
+        
+        extra_context = extra_context or {}
+        extra_context['metrics_html'] = metrics_html
+        return super().changelist_view(request, extra_context=extra_context)
 
     def meeting_link_status(self, obj):
         if obj.tutoring_mode == 'in_person':
@@ -498,6 +562,60 @@ class BookingAdmin(admin.ModelAdmin):
             '<strong>Email:</strong> {}<br/><strong>Phone:</strong> {}',
             teacher_user.email or 'N/A', phone or 'N/A'
         )
+    def force_cancel_button(self, obj):
+        from django.urls import reverse
+        if obj.status == 'cancelled':
+            return format_html('<span style="color: gray;">Cancelled</span>')
+        if obj.status == 'completed':
+            return format_html('<span style="color: #666; font-weight: bold;">Completed</span>')
+        return format_html(
+            '<a class="button" href="{}" style="background-color: #f44336; color: white; padding: 4px 8px; border-radius: 4px; text-decoration: none; font-weight: bold;">Force Cancel</a>',
+            reverse('admin:booking-force-cancel', args=[obj.pk])
+        )
+    force_cancel_button.short_description = 'Force Cancel'
+
+    def get_urls(self):
+        from django.urls import path
+        urls = super().get_urls()
+        custom_urls = [
+            path('<path:booking_id>/force-cancel/', self.admin_site.admin_view(self.force_cancel_view), name='booking-force-cancel'),
+        ]
+        return custom_urls + urls
+
+    def force_cancel_view(self, request, booking_id):
+        from django.shortcuts import get_object_or_404, redirect
+        from django.contrib import messages
+        from decimal import Decimal
+        
+        booking = get_object_or_404(Booking, pk=booking_id)
+        
+        if booking.status == 'completed':
+            messages.error(request, f"Booking #{booking.id} is already completed and cannot be cancelled.")
+            return redirect('admin:bookings_booking_changelist')
+            
+        if request.method == 'POST':
+            reason = request.POST.get('reason', '')
+            if not reason or not reason.strip():
+                messages.error(request, "A reason for force-cancellation is required.")
+                return render(request, 'admin/bookings/booking/force_cancel.html', {'booking': booking})
+                
+            booking.status = 'cancelled'
+            booking.rejection_reason = f"Force-cancelled by Admin: {reason}"
+            booking.meeting_link = ''
+            booking.cancellation_fee = Decimal('0.00')
+            booking.refund_amount = booking.amount
+            booking.save()
+            
+            if hasattr(booking, 'payment'):
+                payment = booking.payment
+                payment.payment_status = 'refunded_mock'
+                payment.save()
+                
+            messages.success(request, f"Booking #{booking.id} has been force-cancelled successfully.")
+            return redirect('admin:bookings_booking_changelist')
+            
+        return render(request, 'admin/bookings/booking/force_cancel.html', {'booking': booking})
+
     teacher_contact.short_description = 'Teacher Contact Info'
 
 
