@@ -221,7 +221,7 @@ class BookingWorkflowTests(TestCase):
         self.client.force_authenticate(user=self.student_user)
         response = self.client.get(f'/api/teacher/{self.teacher.id}/slots/?date={scheduled_date.astimezone(self.tz).date().isoformat()}&duration=60')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        available_slots = [slot['time'] for slot in response.data['slots']]
+        available_slots = [slot['time'] for slot in response.data['slots'] if slot['available']]
         self.assertNotIn('14:00', available_slots)
 
         # 3. Reject booking
@@ -232,7 +232,7 @@ class BookingWorkflowTests(TestCase):
         self.client.force_authenticate(user=self.student_user)
         response = self.client.get(f'/api/teacher/{self.teacher.id}/slots/?date={scheduled_date.astimezone(self.tz).date().isoformat()}&duration=60')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        available_slots = [slot['time'] for slot in response.data['slots']]
+        available_slots = [slot['time'] for slot in response.data['slots'] if slot['available']]
         self.assertIn('14:00', available_slots)
 
     def test_session_start_end_workflow(self):
@@ -391,7 +391,7 @@ class BookingWorkflowTests(TestCase):
         # 3. Check slots via API -> time_str should be available
         response = self.client.get(f'/api/teacher/{self.teacher.id}/slots/?date={scheduled_date.astimezone(self.tz).date().isoformat()}&duration=60')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        available_slots = [slot['time'] for slot in response.data['slots']]
+        available_slots = [slot['time'] for slot in response.data['slots'] if slot['available']]
         self.assertIn(time_str, available_slots)
 
         # 4. Teacher cancels a booking -> 200 OK, 0 penalty, full refund
