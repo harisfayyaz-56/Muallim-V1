@@ -17,6 +17,7 @@ export function MessagesPage() {
   const [error, setError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const token = localStorage.getItem('muallim_access_token');
@@ -198,9 +199,44 @@ export function MessagesPage() {
     }
   };
 
+  const scrollToBottom = (behavior: 'smooth' | 'auto' = 'smooth') => {
+    if (messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior });
+    }
+  };
+
+  useEffect(() => {
+    scrollToBottom('auto');
+  }, [selectedConvId]);
+
+  useEffect(() => {
+    scrollToBottom('smooth');
+  }, [selectedConv?.messages]);
+
   const formatTime = (ts: string) => {
     const d = new Date(ts);
     return d.toLocaleTimeString('en-AE', { hour: '2-digit', minute: '2-digit' });
+  };
+
+  const formatMessageTime = (ts: string) => {
+    const d = new Date(ts);
+    const today = new Date();
+    const isToday = d.getDate() === today.getDate() &&
+      d.getMonth() === today.getMonth() &&
+      d.getFullYear() === today.getFullYear();
+    if (isToday) {
+      return d.toLocaleTimeString('en-AE', { hour: '2-digit', minute: '2-digit' });
+    }
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const isYesterday = d.getDate() === yesterday.getDate() &&
+      d.getMonth() === yesterday.getMonth() &&
+      d.getFullYear() === yesterday.getFullYear();
+    const timeStr = d.toLocaleTimeString('en-AE', { hour: '2-digit', minute: '2-digit' });
+    if (isYesterday) {
+      return `Yesterday, ${timeStr}`;
+    }
+    return `${d.toLocaleDateString('en-AE', { day: 'numeric', month: 'short' })}, ${timeStr}`;
   };
 
 
@@ -226,11 +262,11 @@ export function MessagesPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8F6F1]">
+    <div className="h-screen flex flex-col overflow-hidden bg-[#F8F6F1]">
       <Navbar isLoggedIn />
-      <div className="pt-16 h-screen flex flex-col">
-        <div className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 flex flex-col">
-          <h1 className="text-[#0D1B2A] mb-4" style={{ fontFamily: 'Fraunces, serif', fontWeight: 700, fontSize: '1.5rem' }}>Messages</h1>
+      <div className="flex-1 flex flex-col pt-16 min-h-0">
+        <div className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 flex flex-col min-h-0">
+          <h1 className="text-[#0D1B2A] mb-4 shrink-0" style={{ fontFamily: 'Fraunces, serif', fontWeight: 700, fontSize: '1.5rem' }}>Messages</h1>
           
           {error ? (
             <div className="flex-1 flex flex-col items-center justify-center bg-white rounded-2xl border border-[rgba(13,27,42,0.08)] p-6 text-center">
@@ -312,8 +348,7 @@ export function MessagesPage() {
                         </Link>
                       )}
                     </div>
-
-                    <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+                     <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
                       {selectedConv.messages && selectedConv.messages.length === 0 ? (
                         <div className="text-center text-xs text-[#9CA3AF] py-8">
                           No messages yet. Send a message to start the conversation!
@@ -337,12 +372,13 @@ export function MessagesPage() {
                                 >
                                   {msg.content}
                                 </div>
-                                <span className="text-[#9CA3AF] text-xs px-1">{formatTime(msg.timestamp)}</span>
+                                <span className="text-[#9CA3AF] text-xs px-1">{formatMessageTime(msg.timestamp)}</span>
                               </div>
                             </div>
                           );
                         })
                       )}
+                      <div ref={messagesEndRef} />
                     </div>
 
                     {/* Input */}
