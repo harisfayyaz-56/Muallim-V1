@@ -183,7 +183,7 @@ export function BookingPage() {
     (async () => {
       try {
         const res = await getTeacherSlotsForDate(teacherId, dateStr, 30, viewerTimezone, token);
-        const slots = res.slots.filter(s => s.available);
+        const slots = res.slots;
         setDateSlots30(slots);
 
         const params = new URLSearchParams(window.location.search);
@@ -193,7 +193,7 @@ export function BookingPage() {
         const preNotes = params.get('notes') || '';
         if (preTime && Number(preDur) === 30) {
           const matchingSlot = slots.find(s => s.time === preTime);
-          if (matchingSlot) {
+          if (matchingSlot && matchingSlot.available) {
             setDuration(30);
             setSelectedSlot(matchingSlot);
             if (preSubject.trim() && preNotes.trim()) {
@@ -212,7 +212,7 @@ export function BookingPage() {
     (async () => {
       try {
         const res = await getTeacherSlotsForDate(teacherId, dateStr, 60, viewerTimezone, token);
-        const slots = res.slots.filter(s => s.available);
+        const slots = res.slots;
         setDateSlots60(slots);
 
         const params = new URLSearchParams(window.location.search);
@@ -222,7 +222,7 @@ export function BookingPage() {
         const preNotes = params.get('notes') || '';
         if (preTime && (Number(preDur) === 60 || !preDur)) {
           const matchingSlot = slots.find(s => s.time === preTime);
-          if (matchingSlot) {
+          if (matchingSlot && matchingSlot.available) {
             setDuration(60);
             setSelectedSlot(matchingSlot);
             if (preSubject.trim() && preNotes.trim()) {
@@ -513,7 +513,7 @@ export function BookingPage() {
                           <div className="flex items-center justify-center py-4 text-[#C8962A]">
                             <Loader2 className="w-4 h-4 animate-spin" />
                           </div>
-                        ) : dateSlots30.length === 0 ? (
+                        ) : dateSlots30.every(s => !s.available) && dateSlots30.length === 0 ? (
                           <p className="text-xs text-[#9CA3AF] italic">No 30-minute sessions available</p>
                         ) : (
                           <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
@@ -521,13 +521,18 @@ export function BookingPage() {
                               <button
                                 key={`30-${slot.utc}`}
                                 onClick={() => {
+                                  if (!slot.available) return;
                                   setDuration(30);
                                   setSelectedSlot(selectedSlot?.utc === slot.utc && duration === 30 ? null : slot);
                                 }}
-                                className={`py-2 rounded-xl text-xs border transition-all ${selectedSlot?.utc === slot.utc && duration === 30
-                                    ? 'bg-[#C8962A] border-[#C8962A] text-white font-semibold'
-                                    : 'bg-[#F8F6F1] border-transparent text-[#0D1B2A] hover:border-[#C8962A]/30'
-                                  }`}
+                                disabled={!slot.available}
+                                className={`py-2 rounded-xl text-xs border transition-all ${
+                                  !slot.available
+                                    ? 'bg-[#E5E7EB] border-transparent text-[#4B5563] opacity-50 blur-[0.5px] cursor-not-allowed pointer-events-none'
+                                    : selectedSlot?.utc === slot.utc && duration === 30
+                                      ? 'bg-[#C8962A] border-[#C8962A] text-white font-semibold'
+                                      : 'bg-[#F8F6F1] border-transparent text-[#0D1B2A] hover:border-[#C8962A]/30'
+                                }`}
                               >
                                 {slot.time}
                               </button>
@@ -545,7 +550,7 @@ export function BookingPage() {
                           <div className="flex items-center justify-center py-4 text-[#C8962A]">
                             <Loader2 className="w-4 h-4 animate-spin" />
                           </div>
-                        ) : dateSlots60.length === 0 ? (
+                        ) : dateSlots60.every(s => !s.available) && dateSlots60.length === 0 ? (
                           <p className="text-xs text-[#9CA3AF] italic">No 60-minute sessions available</p>
                         ) : (
                           <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
@@ -553,13 +558,18 @@ export function BookingPage() {
                               <button
                                 key={`60-${slot.utc}`}
                                 onClick={() => {
+                                  if (!slot.available) return;
                                   setDuration(60);
                                   setSelectedSlot(selectedSlot?.utc === slot.utc && duration === 60 ? null : slot);
                                 }}
-                                className={`py-2 rounded-xl text-xs border transition-all ${selectedSlot?.utc === slot.utc && duration === 60
-                                    ? 'bg-[#C8962A] border-[#C8962A] text-white font-semibold'
-                                    : 'bg-[#F8F6F1] border-transparent text-[#0D1B2A] hover:border-[#C8962A]/30'
-                                  }`}
+                                disabled={!slot.available}
+                                className={`py-2 rounded-xl text-xs border transition-all ${
+                                  !slot.available
+                                    ? 'bg-[#E5E7EB] border-transparent text-[#4B5563] opacity-50 blur-[0.5px] cursor-not-allowed pointer-events-none'
+                                    : selectedSlot?.utc === slot.utc && duration === 60
+                                      ? 'bg-[#C8962A] border-[#C8962A] text-white font-semibold'
+                                      : 'bg-[#F8F6F1] border-transparent text-[#0D1B2A] hover:border-[#C8962A]/30'
+                                }`}
                               >
                                 {slot.time}
                               </button>

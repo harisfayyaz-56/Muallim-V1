@@ -30,7 +30,7 @@ export function TeacherProfilePage() {
   const [slotsByDay, setSlotsByDay] = useState<Record<string, any[]>>({});
   const [viewerTimezone, setViewerTimezone] = useState(DEFAULT_TIMEZONE);
   const [teacherTimezone, setTeacherTimezone] = useState(DEFAULT_TIMEZONE);
-  const [profileSlots, setProfileSlots] = useState<string[]>([]);
+  const [profileSlots, setProfileSlots] = useState<any[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [daySlotCounts, setDaySlotCounts] = useState<Record<string, number>>({});
   const [reviews, setReviews] = useState<any[]>([]);
@@ -137,9 +137,10 @@ export function TeacherProfilePage() {
           
           const token = localStorage.getItem('muallim_access_token') || undefined;
           const res = await getTeacherSlotsForDate(id, dateStr, duration, viewerTimezone || undefined, token);
-          const availableList = res.slots.filter((s: any) => s.available).map((s: any) => s.time);
-          setProfileSlots(availableList);
-          setDaySlotCounts(prev => ({ ...prev, [selectedDay]: availableList.length }));
+          const allSlots = res.slots.map((s: any) => ({ time: s.time, available: s.available }));
+          const availableCount = res.slots.filter((s: any) => s.available).length;
+          setProfileSlots(allSlots);
+          setDaySlotCounts(prev => ({ ...prev, [selectedDay]: availableCount }));
         }
       } catch (err) {
         console.error('Error fetching profile slots:', err);
@@ -553,16 +554,22 @@ export function TeacherProfilePage() {
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                     {availableSlots.map(slot => (
                       <button
-                        key={slot}
-                        onClick={() => setSelectedSlot(slot === selectedSlot ? null : slot)}
+                        key={slot.time}
+                        onClick={() => {
+                          if (!slot.available) return;
+                          setSelectedSlot(slot.time === selectedSlot ? null : slot.time);
+                        }}
+                        disabled={!slot.available}
                         className={`py-2.5 rounded-xl text-sm border transition-all duration-150 ${
-                          selectedSlot === slot
+                          !slot.available
+                            ? 'bg-[#E5E7EB] border-transparent text-[#4B5563] opacity-50 blur-[0.5px] cursor-not-allowed pointer-events-none'
+                            : selectedSlot === slot.time
                             ? 'bg-[#C8962A] border-[#C8962A] text-white'
                             : 'bg-[#F8F6F1] border-transparent text-[#0D1B2A] hover:border-[#C8962A]/30'
                         }`}
                         style={{ fontWeight: 500 }}
                       >
-                        {slot}
+                        {slot.time}
                       </button>
                     ))}
                   </div>

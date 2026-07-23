@@ -415,12 +415,14 @@ class UserManagementTests(TestCase):
         booking_resp = self.client.post(booking_url, booking_payload, format='json')
         self.assertEqual(booking_resp.status_code, status.HTTP_201_CREATED)
 
-        # 4. Query slots again - the 10:00 slot must be GONE immediately!
+        # 4. Query slots again - the 10:00 slot must be marked unavailable!
         resp_30_after = self.client.get(slots_url, {'date': future_date_str, 'duration': '30'})
         self.assertEqual(resp_30_after.status_code, status.HTTP_200_OK)
         slots_30_after = resp_30_after.data['slots']
-        self.assertEqual(len(slots_30_after), 1)
-        self.assertEqual(slots_30_after[0]['time'], '10:30')
+        self.assertEqual(len(slots_30_after), 2)
+        # 10:00 is booked, 10:30 is available
+        self.assertFalse(slots_30_after[0]['available'])
+        self.assertTrue(slots_30_after[1]['available'])
 
         # 5. Querying 60-min slots should also reflect the removal (cannot book 60 min if 10:00-10:30 is booked)
         resp_60_after = self.client.get(slots_url, {'date': future_date_str, 'duration': '60'})
@@ -609,10 +611,12 @@ class UserManagementTests(TestCase):
         booking_resp = self.client.post(booking_url, booking_payload, format='json')
         self.assertEqual(booking_resp.status_code, status.HTTP_201_CREATED)
 
-        # Query 60-min slots again - only 11:00 should remain
+        # Query 60-min slots again - 10:00 should be unavailable, 11:00 should be available
         resp_60_after = self.client.get(slots_url, {'date': future_date_str, 'duration': '60'})
-        self.assertEqual(len(resp_60_after.data['slots']), 1)
-        self.assertEqual(resp_60_after.data['slots'][0]['time'], '11:00')
+        self.assertEqual(len(resp_60_after.data['slots']), 2)
+        self.assertFalse(resp_60_after.data['slots'][0]['available'])
+        self.assertTrue(resp_60_after.data['slots'][1]['available'])
+        self.assertEqual(resp_60_after.data['slots'][1]['time'], '11:00')
 
         # 30-min query: only the two 30-min blocks (12:00-13:00 merged) match. Returns 2 slots.
         resp_30_after = self.client.get(slots_url, {'date': future_date_str, 'duration': '30'})

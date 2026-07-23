@@ -828,11 +828,6 @@ export function TeacherDashboard() {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 p-6">
                   {DAYS.map(day => {
                     const slots = availabilityGrid[day] || [];
-                    const availableSlots = slots.filter((slot: any) => {
-                      const startTime = typeof slot === 'string' ? slot : slot.start;
-                      const key = `${day}-${startTime}`;
-                      return !bookedKeys.has(key);
-                    });
 
                     return (
                       <div key={day} className="bg-white rounded-2xl border border-[rgba(13,27,42,0.08)] p-5 flex flex-col shadow-sm">
@@ -840,11 +835,13 @@ export function TeacherDashboard() {
                           {DAYS_FULL[day as keyof typeof DAYS_FULL]}
                         </h4>
                         <div className="space-y-2 flex-1">
-                          {availableSlots.length === 0 ? (
-                            <p className="text-xs text-[#9CA3AF] italic">No available slots</p>
+                          {slots.length === 0 ? (
+                            <p className="text-xs text-[#9CA3AF] italic">No slots configured</p>
                           ) : (
-                            availableSlots.map((slot: any, idx: number) => {
+                            slots.map((slot: any, idx: number) => {
                               const startTime = typeof slot === 'string' ? slot : slot.start;
+                              const key = `${day}-${startTime}`;
+                              const isBooked = bookedKeys.has(key);
                               let endTime = '';
                               let dur = 30;
                               if (typeof slot === 'string') {
@@ -860,9 +857,22 @@ export function TeacherDashboard() {
                                 dur = (eh * 60 + em) - (sh * 60 + sm);
                               }
                               return (
-                                <div key={idx} className="flex items-center justify-between bg-[#F8F6F1] rounded-xl px-3 py-2 border border-[rgba(13,27,42,0.03)]">
-                                  <span className="text-[#0D1B2A] text-xs font-semibold">{startTime} - {endTime}</span>
-                                  <span className="text-[#C8962A] text-[10px] font-bold uppercase tracking-wider bg-[#C8962A]/10 px-2 py-0.5 rounded-full">{dur} min</span>
+                                <div
+                                  key={idx}
+                                  className={`flex items-center justify-between rounded-xl px-3 py-2 border transition-all ${
+                                    isBooked
+                                      ? 'bg-[#E5E7EB] border-transparent opacity-55 blur-[0.6px] cursor-not-allowed select-none'
+                                      : 'bg-[#F8F6F1] border-[rgba(13,27,42,0.03)]'
+                                  }`}
+                                >
+                                  <span className={`text-xs font-semibold ${isBooked ? 'text-[#4B5563]' : 'text-[#0D1B2A]'}`}>{startTime} - {endTime}</span>
+                                  <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                                    isBooked
+                                      ? 'bg-gray-300 text-[#4B5563]'
+                                      : 'bg-[#C8962A]/10 text-[#C8962A]'
+                                  }`}>
+                                    {isBooked ? 'Booked' : `${dur} min`}
+                                  </span>
                                 </div>
                               );
                             })
