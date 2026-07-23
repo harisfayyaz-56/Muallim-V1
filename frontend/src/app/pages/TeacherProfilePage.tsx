@@ -35,6 +35,9 @@ export function TeacherProfilePage() {
   const [daySlotCounts, setDaySlotCounts] = useState<Record<string, number>>({});
   const [reviews, setReviews] = useState<any[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState(true);
+  const [reviewsPage, setReviewsPage] = useState(1);
+  const [totalReviewsCount, setTotalReviewsCount] = useState(0);
+  const [loadingMoreReviews, setLoadingMoreReviews] = useState(false);
   const navigate = useNavigate();
   const [messagingLoading, setMessagingLoading] = useState(false);
   const [messagingError, setMessagingError] = useState<string | null>(null);
@@ -49,9 +52,9 @@ export function TeacherProfilePage() {
       navigate('/login');
       return;
     }
-    
+
     if (!teacher || !teacher.id) return;
-    
+
     setMessagingLoading(true);
     setMessagingError(null);
     try {
@@ -85,18 +88,18 @@ export function TeacherProfilePage() {
           sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6
         };
         const token = localStorage.getItem('muallim_access_token') || undefined;
-        
+
         const promises = DAYS.map(async (day) => {
           const targetDayOfWeek = dayMap[day.toLowerCase()];
           if (targetDayOfWeek !== undefined) {
             const currentDayOfWeek = today.getDay();
             let diff = targetDayOfWeek - currentDayOfWeek;
             if (diff <= 0) diff += 7;
-            
+
             const targetDate = new Date();
             targetDate.setDate(today.getDate() + diff);
             const dateStr = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, '0')}-${String(targetDate.getDate()).padStart(2, '0')}`;
-            
+
             const res = await getTeacherSlotsForDate(id, dateStr, duration, viewerTimezone || undefined, token);
             const availableCount = res.slots.filter((s: any) => s.available).length;
             return { day, count: availableCount };
@@ -130,11 +133,11 @@ export function TeacherProfilePage() {
           const currentDayOfWeek = today.getDay();
           let diff = targetDayOfWeek - currentDayOfWeek;
           if (diff <= 0) diff += 7;
-          
+
           const targetDate = new Date();
           targetDate.setDate(today.getDate() + diff);
           const dateStr = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, '0')}-${String(targetDate.getDate()).padStart(2, '0')}`;
-          
+
           const token = localStorage.getItem('muallim_access_token') || undefined;
           const res = await getTeacherSlotsForDate(id, dateStr, duration, viewerTimezone || undefined, token);
           const allSlots = res.slots.map((s: any) => ({ time: s.time, available: s.available }));
@@ -160,7 +163,7 @@ export function TeacherProfilePage() {
           getTeacher(id, token),
           getTeacherReviews(Number(id)).catch(err => {
             console.error('Error fetching reviews:', err);
-            return [];
+            return { count: 0, next: null, previous: null, results: [] };
           })
         ]);
 
@@ -170,7 +173,7 @@ export function TeacherProfilePage() {
           setSubject(mapped.skills[0]);
         }
 
-        const mappedReviews = reviewsData.map((r: any) => ({
+        const mappedReviews = reviewsData.results.map((r: any) => ({
           id: r.id,
           studentName: r.student_name || 'Student',
           studentAvatar: r.student_avatar || defaultAvatar,
@@ -180,7 +183,9 @@ export function TeacherProfilePage() {
           comment: r.comment || ''
         }));
         setReviews(mappedReviews);
-        
+        setTotalReviewsCount(reviewsData.count);
+        setReviewsPage(1);
+
         setSessionDurations([30, 60]);
         setDuration(mapped.session_duration === '30' ? 30 : 60);
       } catch (err) {
@@ -192,6 +197,31 @@ export function TeacherProfilePage() {
       }
     })();
   }, [id]);
+
+  const handleLoadMoreReviews = async () => {
+    if (!id || loadingMoreReviews) return;
+    setLoadingMoreReviews(true);
+    try {
+      const nextPage = reviewsPage + 1;
+      const res = await getTeacherReviews(Number(id), nextPage);
+      const mappedNewReviews = res.results.map((r: any) => ({
+        id: r.id,
+        studentName: r.student_name || 'Student',
+        studentAvatar: r.student_avatar || defaultAvatar,
+        date: r.created_at,
+        rating: r.rating,
+        subject: r.booking_subject || 'General Study',
+        comment: r.comment || ''
+      }));
+      setReviews(prev => [...prev, ...mappedNewReviews]);
+      setReviewsPage(nextPage);
+      setTotalReviewsCount(res.count);
+    } catch (err) {
+      console.error('Failed to load more reviews:', err);
+    } finally {
+      setLoadingMoreReviews(false);
+    }
+  };
 
   useEffect(() => {
     if (!id) return;
@@ -392,11 +422,10 @@ export function TeacherProfilePage() {
                 <button
                   key={tab}
                   onClick={() => setActiveTab(tab)}
-                  className={`px-5 py-3 text-sm capitalize transition-colors duration-150 border-b-2 -mb-px ${
-                    activeTab === tab
+                  className={`px-5 py-3 text-sm capitalize transition-colors duration-150 border-b-2 -mb-px ${activeTab === tab
                       ? 'border-[#C8962A] text-[#0D1B2A]'
                       : 'border-transparent text-[#9CA3AF] hover:text-[#6B7280]'
-                  }`}
+                    }`}
                   style={{ fontWeight: activeTab === tab ? 600 : 400 }}
                 >
                   {tab === 'reviews' ? `Reviews (${teacher.reviewsCount})` : tab === 'availability' ? 'Schedule' : 'About'}
@@ -438,14 +467,14 @@ export function TeacherProfilePage() {
                       {teacher.rating.toFixed(1)}
                     </div>
                     <div className="flex gap-0.5 justify-center my-2">
-                      {[1,2,3,4,5].map(i => (
+                      {[1, 2, 3, 4, 5].map(i => (
                         <Star key={i} className={`w-4 h-4 ${i <= Math.round(teacher.rating) ? 'fill-[#C8962A] text-[#C8962A]' : 'text-[#E5E0D8]'}`} />
                       ))}
                     </div>
                     <div className="text-[#9CA3AF] text-xs">{teacher.reviewsCount} reviews</div>
                   </div>
                   <div className="flex-1 space-y-2">
-                    {[5,4,3,2,1].map(n => {
+                    {[5, 4, 3, 2, 1].map(n => {
                       const totalReviews = reviews.length;
                       const counts = [0, 0, 0, 0, 0, 0];
                       reviews.forEach(r => {
@@ -477,28 +506,47 @@ export function TeacherProfilePage() {
                       <p>No reviews yet for this teacher.</p>
                     </div>
                   ) : (
-                    reviews.map(review => (
-                      <div key={review.id} className="border-b border-[rgba(13,27,42,0.08)] pb-5 last:border-0">
-                        <div className="flex items-start gap-3 mb-3">
-                          <img src={review.studentAvatar} alt={review.studentName} className="w-9 h-9 rounded-full object-cover" />
-                          <div className="flex-1">
-                            <div className="flex items-center justify-between">
-                              <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{review.studentName}</p>
-                              <p className="text-[#9CA3AF] text-xs">{new Date(review.date).toLocaleDateString('en-AE', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
-                            </div>
-                            <div className="flex items-center gap-2 mt-0.5">
-                              <div className="flex gap-0.5">
-                                {[1,2,3,4,5].map(i => (
-                                  <Star key={i} className={`w-3 h-3 ${i <= review.rating ? 'fill-[#C8962A] text-[#C8962A]' : 'text-[#E5E0D8]'}`} />
-                                ))}
+                    <>
+                      {reviews.map(review => (
+                        <div key={review.id} className="border-b border-[rgba(13,27,42,0.08)] pb-5 last:border-0">
+                          <div className="flex items-start gap-3 mb-3">
+                            <img src={review.studentAvatar} alt={review.studentName} className="w-9 h-9 rounded-full object-cover" />
+                            <div className="flex-1">
+                              <div className="flex items-center justify-between">
+                                <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 600 }}>{review.studentName}</p>
+                                <p className="text-[#9CA3AF] text-xs">{new Date(review.date).toLocaleDateString('en-AE', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
                               </div>
-                              <span className="text-xs text-[#9CA3AF]">· {review.subject}</span>
+                              <div className="flex items-center gap-2 mt-0.5">
+                                <div className="flex gap-0.5">
+                                  {[1, 2, 3, 4, 5].map(i => (
+                                    <Star key={i} className={`w-3 h-3 ${i <= review.rating ? 'fill-[#C8962A] text-[#C8962A]' : 'text-[#E5E0D8]'}`} />
+                                  ))}
+                                </div>
+                                <span className="text-xs text-[#9CA3AF]">· {review.subject}</span>
+                              </div>
                             </div>
                           </div>
+                          <p className="text-[#6B7280] text-sm leading-relaxed">{review.comment}</p>
                         </div>
-                        <p className="text-[#6B7280] text-sm leading-relaxed">{review.comment}</p>
-                      </div>
-                    ))
+                      ))}
+                      {reviews.length < totalReviewsCount && (
+                        <div className="flex justify-center pt-4">
+                          <button
+                            onClick={handleLoadMoreReviews}
+                            disabled={loadingMoreReviews}
+                            className="px-6 py-2.5 border border-[#C8962A] text-[#C8962A] hover:bg-[#C8962A] hover:text-white rounded-xl text-sm font-semibold transition-all duration-150 shadow-sm flex items-center gap-2"
+                          >
+                            {loadingMoreReviews ? (
+                              <>
+                                <Loader2 className="w-4 h-4 animate-spin" /> Loading...
+                              </>
+                            ) : (
+                              'Load More (5)'
+                            )}
+                          </button>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -524,13 +572,12 @@ export function TeacherProfilePage() {
                       <button
                         key={day}
                         onClick={() => { setSelectedDay(day); setSelectedSlot(null); }}
-                        className={`flex flex-col items-center px-4 py-3 rounded-xl transition-colors shrink-0 ${
-                          selectedDay === day
+                        className={`flex flex-col items-center px-4 py-3 rounded-xl transition-colors shrink-0 ${selectedDay === day
                             ? 'bg-[#0D1B2A] text-white'
                             : count === 0
-                            ? 'bg-[#F0ECE4] text-[#C9B99A] cursor-default'
-                            : 'bg-[#F8F6F1] text-[#6B7280] hover:bg-[#F0ECE4] hover:text-[#0D1B2A]'
-                        }`}
+                              ? 'bg-[#F0ECE4] text-[#C9B99A] cursor-default'
+                              : 'bg-[#F8F6F1] text-[#6B7280] hover:bg-[#F0ECE4] hover:text-[#0D1B2A]'
+                          }`}
                       >
                         <span className="text-xs">{DAY_LABELS[day]}</span>
                         <span className="text-lg" style={{ fontFamily: 'Fraunces, serif', fontWeight: 700 }}>
@@ -560,13 +607,12 @@ export function TeacherProfilePage() {
                           setSelectedSlot(slot.time === selectedSlot ? null : slot.time);
                         }}
                         disabled={!slot.available}
-                        className={`py-2.5 rounded-xl text-sm border transition-all duration-150 ${
-                          !slot.available
+                        className={`py-2.5 rounded-xl text-sm border transition-all duration-150 ${!slot.available
                             ? 'bg-[#E5E7EB] border-transparent text-[#4B5563] opacity-50 blur-[0.5px] cursor-not-allowed pointer-events-none'
                             : selectedSlot === slot.time
-                            ? 'bg-[#C8962A] border-[#C8962A] text-white'
-                            : 'bg-[#F8F6F1] border-transparent text-[#0D1B2A] hover:border-[#C8962A]/30'
-                        }`}
+                              ? 'bg-[#C8962A] border-[#C8962A] text-white'
+                              : 'bg-[#F8F6F1] border-transparent text-[#0D1B2A] hover:border-[#C8962A]/30'
+                          }`}
                         style={{ fontWeight: 500 }}
                       >
                         {slot.time}
@@ -668,11 +714,10 @@ export function TeacherProfilePage() {
                         <button
                           type="button"
                           onClick={() => { setTutoringMode('remote'); setStudentAddress(''); }}
-                          className={`py-2 px-3 rounded-xl border text-sm transition-colors ${
-                            tutoringMode === 'remote'
+                          className={`py-2 px-3 rounded-xl border text-sm transition-colors ${tutoringMode === 'remote'
                               ? 'bg-[#0D1B2A] text-white border-[#0D1B2A]'
                               : 'bg-white text-[#0D1B2A] border-[rgba(13,27,42,0.15)] hover:bg-[#F8F6F1]'
-                          }`}
+                            }`}
                           style={{ fontWeight: 500 }}
                         >
                           Remote
@@ -680,11 +725,10 @@ export function TeacherProfilePage() {
                         <button
                           type="button"
                           onClick={() => setTutoringMode('in_person')}
-                          className={`py-2 px-3 rounded-xl border text-sm transition-colors ${
-                            tutoringMode === 'in_person'
+                          className={`py-2 px-3 rounded-xl border text-sm transition-colors ${tutoringMode === 'in_person'
                               ? 'bg-[#0D1B2A] text-white border-[#0D1B2A]'
                               : 'bg-white text-[#0D1B2A] border-[rgba(13,27,42,0.15)] hover:bg-[#F8F6F1]'
-                          }`}
+                            }`}
                           style={{ fontWeight: 500 }}
                         >
                           In-Person
@@ -709,11 +753,10 @@ export function TeacherProfilePage() {
                 {selectedSlot ? (
                   <Link
                     to={`/book/${teacher.id}?day=${selectedDay}&time=${selectedSlot}&duration=${duration}&subject=${encodeURIComponent(subject)}&notes=${encodeURIComponent(learningNote)}&tutoring_mode=${tutoringMode}&student_address=${encodeURIComponent(studentAddress)}`}
-                    className={`block w-full text-center px-4 py-3.5 rounded-xl transition-colors duration-150 ${
-                      subject.trim() && learningNote.trim() && (tutoringMode === 'remote' || studentAddress.trim())
+                    className={`block w-full text-center px-4 py-3.5 rounded-xl transition-colors duration-150 ${subject.trim() && learningNote.trim() && (tutoringMode === 'remote' || studentAddress.trim())
                         ? 'bg-[#C8962A] hover:bg-[#b8851f] text-white shadow-md'
                         : 'bg-[#F0ECE4] text-[#C9B99A] cursor-not-allowed pointer-events-none'
-                    }`}
+                      }`}
                     style={{ fontWeight: 600 }}
                   >
                     Book Selected Slot ({selectedSlot})

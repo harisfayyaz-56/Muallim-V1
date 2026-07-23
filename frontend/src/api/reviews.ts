@@ -29,8 +29,15 @@ export const submitReview = async (token: string, data: ReviewPayload): Promise<
   return response.json();
 };
 
-export const getTeacherReviews = async (teacherId: number): Promise<any[]> => {
-  const response = await fetch(`${API_BASE}/reviews/?teacher=${teacherId}`);
+export interface PaginatedReviews {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: any[];
+}
+
+export const getTeacherReviews = async (teacherId: number, page = 1, pageSize = 5): Promise<PaginatedReviews> => {
+  const response = await fetch(`${API_BASE}/reviews/?teacher=${teacherId}&page=${page}&page_size=${pageSize}`);
   if (!response.ok) throw new Error('Failed to fetch reviews');
   return response.json();
 };
