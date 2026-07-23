@@ -351,8 +351,8 @@ export function StudentDashboard() {
 
   const handleReviewSubmit = async () => {
     if (!reviewingSession) return;
-    if (!reviewTitle.trim() || !reviewComment.trim()) {
-      setReviewError('Please fill out all fields.');
+    if (!reviewComment.trim()) {
+      setReviewError('Please fill out the review description.');
       return;
     }
     setIsSubmittingReview(true);
@@ -366,7 +366,7 @@ export function StudentDashboard() {
       await submitReview(token, {
         booking: Number(reviewingSession.id),
         rating: reviewRating,
-        title: reviewTitle,
+        title: reviewComment.substring(0, 100).trim() || 'Session Review',
         comment: reviewComment,
         teaching_quality: reviewQuality,
         communication: reviewCommunication,
@@ -901,28 +901,15 @@ export function StudentDashboard() {
                 ))}
               </div>
 
-              {/* Title & Comment */}
+              {/* Review Description */}
               <div className="space-y-3">
                 <div className="space-y-1">
                   <label className="block text-xs text-[#9CA3AF] font-bold uppercase tracking-wider">
-                    Review Title
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Summarize your experience..."
-                    value={reviewTitle}
-                    onChange={e => setReviewTitle(e.target.value)}
-                    className="w-full px-4 py-2.5 border border-[rgba(13,27,42,0.15)] rounded-xl text-sm text-[#0D1B2A] focus:outline-none focus:border-[#C8962A] bg-[#F8F6F1]/30 transition-colors"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block text-xs text-[#9CA3AF] font-bold uppercase tracking-wider">
-                    Detailed Feedback
+                    Review Description
                   </label>
                   <textarea
                     placeholder="What did you learn? How was the tutor's style?"
-                    rows={3}
+                    rows={4}
                     value={reviewComment}
                     onChange={e => setReviewComment(e.target.value)}
                     className="w-full px-4 py-2.5 border border-[rgba(13,27,42,0.15)] rounded-xl text-sm text-[#0D1B2A] focus:outline-none focus:border-[#C8962A] bg-[#F8F6F1]/30 transition-colors resize-none"
@@ -947,7 +934,7 @@ export function StudentDashboard() {
                 </button>
                 <button
                   onClick={handleReviewSubmit}
-                  disabled={isSubmittingReview || !reviewTitle.trim() || !reviewComment.trim()}
+                  disabled={isSubmittingReview || !reviewComment.trim()}
                   className="flex-1 py-2.5 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded-xl text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-semibold shadow-md shadow-[#C8962A]/20"
                 >
                   {isSubmittingReview ? 'Submitting...' : 'Submit Review'}
