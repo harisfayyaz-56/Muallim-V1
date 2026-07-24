@@ -33,12 +33,13 @@ class ThreadSerializer(serializers.ModelSerializer):
     lastMessageTime = serializers.SerializerMethodField()
     unreadCount = serializers.SerializerMethodField()
     messages = serializers.SerializerMethodField()
+    totalMessages = serializers.SerializerMethodField()
 
     class Meta:
         model = Thread
         fields = [
             'id', 'participantId', 'participantName', 'participantAvatar', 'participantRole',
-            'lastMessage', 'lastMessageTime', 'unreadCount', 'messages'
+            'lastMessage', 'lastMessageTime', 'unreadCount', 'messages', 'totalMessages'
         ]
 
     def get_other_user(self, obj):
@@ -85,5 +86,9 @@ class ThreadSerializer(serializers.ModelSerializer):
         return obj.messages.filter(recipient=request.user, is_read=False).count()
 
     def get_messages(self, obj):
-        msgs = obj.messages.order_by('created_at')
-        return MessageSerializer(msgs, many=True, context=self.context).data
+        msgs = obj.messages.order_by('-created_at')[:15]
+        reversed_msgs = list(msgs)[::-1]
+        return MessageSerializer(reversed_msgs, many=True, context=self.context).data
+
+    def get_totalMessages(self, obj):
+        return obj.messages.count()

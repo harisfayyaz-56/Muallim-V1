@@ -177,3 +177,26 @@ class ChatViewSet(viewsets.ViewSet):
         thread = get_object_or_404(Thread, Q(id=pk) & (Q(student=request.user) | Q(teacher=request.user)))
         Message.objects.filter(thread=thread, recipient=request.user, is_read=False).update(is_read=True)
         return Response({'status': 'read'})
+
+    @action(detail=True, methods=['get'], url_path='messages')
+    def get_messages(self, request, pk=None):
+        from .models import Thread, Message
+        from django.shortcuts import get_object_or_404
+        from rest_framework.pagination import PageNumberPagination
+        
+        thread = get_object_or_404(Thread, Q(id=pk) & (Q(student=request.user) | Q(teacher=request.user)))
+        msgs = Message.objects.filter(thread=thread).order_by('-created_at')
+        
+        class MessagePagination(PageNumberPagination):
+            page_size = 15
+            page_size_query_param = 'page_size'
+            max_page_size = 100
+            
+        paginator = MessagePagination()
+        page = paginator.paginate_queryset(msgs, request)
+        if page is not None:
+            serializer = MessageSerializer(page, many=True, context={'request': request})
+            return paginator.get_paginated_response(serializer.data)
+            
+        serializer = MessageSerializer(msgs, many=True, context={'request': request})
+        return Response(serializer.data)
