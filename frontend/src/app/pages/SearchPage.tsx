@@ -172,7 +172,7 @@ export function SearchPage() {
                 >
                   All Subjects
                 </button>
-                {categories.map(cat => (
+                {categories.filter(cat => cat.count > 0).map(cat => (
                   <button
                     key={cat.id}
                     onClick={() => changeCategory(cat.id === selectedCategory ? '' : cat.id)}
