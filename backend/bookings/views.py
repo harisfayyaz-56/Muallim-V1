@@ -455,9 +455,22 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
         from decimal import Decimal
         booking.status = 'no_show'
         booking.no_show_by = 'teacher'
+        booking.is_disputed = True
         booking.refund_amount = booking.amount
         booking.cancellation_fee = Decimal('0.00')
         booking.save()
+        
+        # Auto-create Dispute record
+        from bookings.models import Dispute
+        Dispute.objects.get_or_create(
+            booking=booking,
+            defaults={
+                'student': booking.student,
+                'title': f"Teacher No Show - Booking #{booking.id}",
+                'description': "Student reported that the teacher did not show up for the scheduled session.",
+                'status': 'open'
+            }
+        )
         
         # Reputation penalty for teacher: deduct 15 points
         teacher = booking.teacher
@@ -542,6 +555,21 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
         booking.is_disputed = not booking.is_disputed
         booking.save()
         
+        from bookings.models import Dispute
+        if booking.is_disputed:
+            Dispute.objects.get_or_create(
+                booking=booking,
+                defaults={
+                    'student': booking.student,
+                    'title': f"Dispute Toggled by Admin - Booking #{booking.id}",
+                    'description': "Admin flagged this booking as disputed.",
+                    'status': 'open'
+                }
+            )
+        else:
+            # If dispute resolved/untoggled, mark any open dispute as resolved
+            Dispute.objects.filter(booking=booking, status__in=['open', 'in_review']).update(status='resolved')
+            
         return Response(BookingSerializer(booking, context={'request': request}).data)
 
     @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated])
