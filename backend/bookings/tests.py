@@ -478,7 +478,7 @@ class BookingReminderTests(TestCase):
             student=self.student_user,
             teacher=self.teacher,
             subject='Math Session 23h',
-            scheduled_date=now + timedelta(hours=23),
+            scheduled_date=now + timedelta(hours=23, minutes=30),
             amount=50.00,
             status='approved',
             tutoring_mode='remote',
