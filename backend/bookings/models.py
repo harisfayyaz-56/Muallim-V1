@@ -163,3 +163,21 @@ class Payment(models.Model):
     class Meta:
         verbose_name = "Payment"
         verbose_name_plural = "Payments"
+
+
+class AuditLog(models.Model):
+    """Audit trail of important admin actions"""
+    admin = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='audit_logs')
+    action = models.CharField(max_length=100)
+    target = models.CharField(max_length=255)
+    timestamp = models.DateTimeField(auto_now_add=True)
+    details = models.TextField(blank=True, null=True)
+
+    def __str__(self):
+        admin_username = self.admin.username if self.admin else "System"
+        return f"{self.timestamp.strftime('%Y-%m-%d %H:%M')} - {admin_username}: {self.action} on {self.target}"
+
+    class Meta:
+        verbose_name = "Audit Log"
+        verbose_name_plural = "Audit Logs"
+        ordering = ['-timestamp']

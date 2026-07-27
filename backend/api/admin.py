@@ -6,7 +6,7 @@ from django.core.mail import send_mail
 import os
 from users.models import UserProfile, Teacher, Student, TeacherAvailability, SubjectCategory
 from reviews.models import Review
-from bookings.models import Booking, Payment, Dispute
+from bookings.models import Booking, Payment, Dispute, AuditLog
 from chat.models import Thread, Message
 
 
@@ -164,6 +164,15 @@ class TeacherAdmin(admin.ModelAdmin):
             teacher.verification_date = timezone.now()
             teacher.save()
             
+            # Log action
+            from bookings.models import AuditLog
+            AuditLog.objects.create(
+                admin=request.user,
+                action='approve_teacher',
+                target=f"Teacher Profile #{teacher.id} ({teacher.user.username})",
+                details="Approved teacher's verification request via Admin Action."
+            )
+            
             # Send email
             try:
                 teacher_name = teacher.user.get_full_name() or teacher.user.username
@@ -213,6 +222,15 @@ class TeacherAdmin(admin.ModelAdmin):
                 teacher.status = 'rejected'
                 teacher.rejection_reason = reason
                 teacher.save()
+                
+                # Log action
+                from bookings.models import AuditLog
+                AuditLog.objects.create(
+                    admin=request.user,
+                    action='reject_teacher',
+                    target=f"Teacher Profile #{teacher.id} ({teacher.user.username})",
+                    details=f"Rejected teacher's verification request via Admin Action. Reason: {reason}"
+                )
                 
                 # Send email
                 try:
@@ -640,6 +658,15 @@ class BookingAdmin(admin.ModelAdmin):
             booking.refund_amount = booking.amount
             booking.save()
             
+            # Log action
+            from bookings.models import AuditLog
+            AuditLog.objects.create(
+                admin=request.user,
+                action='force_cancel_booking',
+                target=f"Booking #{booking.id}",
+                details=f"Force-cancelled booking via Admin Portal. Reason: {reason}"
+            )
+            
             if hasattr(booking, 'payment'):
                 payment = booking.payment
                 payment.payment_status = 'refunded_mock'
@@ -856,6 +883,23 @@ class DisputeAdmin(admin.ModelAdmin):
         html += '</div>'
         return mark_safe(html)
     chat_history_viewer.short_description = "Chat History"
+
+
+@admin.register(AuditLog)
+class AuditLogAdmin(admin.ModelAdmin):
+    list_display = ('timestamp', 'admin', 'action', 'target', 'details')
+    list_filter = ('action', 'timestamp')
+    search_fields = ('admin__username', 'action', 'target', 'details')
+    readonly_fields = ('timestamp', 'admin', 'action', 'target', 'details')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 

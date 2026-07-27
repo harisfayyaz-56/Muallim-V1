@@ -430,6 +430,15 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
         booking.refund_amount = booking.amount
         booking.save()
         
+        # Log action
+        from bookings.models import AuditLog
+        AuditLog.objects.create(
+            admin=request.user,
+            action='force_cancel_booking',
+            target=f"Booking #{booking.id}",
+            details=f"Force-cancelled booking. Reason: {reason}"
+        )
+        
         if hasattr(booking, 'payment'):
             payment = booking.payment
             payment.payment_status = 'refunded_mock'
@@ -555,7 +564,7 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
         booking.is_disputed = not booking.is_disputed
         booking.save()
         
-        from bookings.models import Dispute
+        from bookings.models import Dispute, AuditLog
         if booking.is_disputed:
             Dispute.objects.get_or_create(
                 booking=booking,
@@ -566,9 +575,21 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
                     'status': 'open'
                 }
             )
+            AuditLog.objects.create(
+                admin=request.user,
+                action='flag_dispute',
+                target=f"Booking #{booking.id}",
+                details="Admin flagged booking as disputed."
+            )
         else:
             # If dispute resolved/untoggled, mark any open dispute as resolved
             Dispute.objects.filter(booking=booking, status__in=['open', 'in_review']).update(status='resolved')
+            AuditLog.objects.create(
+                admin=request.user,
+                action='resolve_dispute',
+                target=f"Booking #{booking.id}",
+                details="Admin resolved/untoggled dispute status on booking."
+            )
             
         return Response(BookingSerializer(booking, context={'request': request}).data)
 

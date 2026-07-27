@@ -1111,6 +1111,115 @@ class CancellationAndNoShowTests(TestCase):
         self.assertEqual(response.data['detail'], 'Completed bookings cannot be cancelled.')
 
 
+class AdminAuditLogTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import User
+        from users.models import Teacher, UserProfile
+        from bookings.models import Booking
+        from rest_framework.test import APIClient
+        
+        self.client = APIClient()
+        # Create admin user
+        self.admin_user = User.objects.create_superuser(
+            username='admin_test',
+            email='admin@test.com',
+            password='password123'
+        )
+        self.client.force_authenticate(user=self.admin_user)
+        
+        # Create users
+        self.student_user = User.objects.create_user(
+            username='student_test',
+            email='student@test.com',
+            password='password123'
+        )
+        UserProfile.objects.create(user=self.student_user, user_type='student')
+        
+        self.teacher_user = User.objects.create_user(
+            username='teacher_test',
+            email='teacher@test.com',
+            password='password123'
+        )
+        UserProfile.objects.create(user=self.teacher_user, user_type='teacher')
+        self.teacher = Teacher.objects.create(user=self.teacher_user, hourly_rate=30.00, bio='Bio')
+        
+        # Create booking
+        self.booking = Booking.objects.create(
+            student=self.student_user,
+            teacher=self.teacher,
+            subject='Math Session',
+            scheduled_date=timezone.now() + timedelta(days=2),
+            amount=60.00,
+            status='approved',
+            tutoring_mode='remote'
+        )
+
+    def test_audit_log_created_on_force_cancel(self):
+        from bookings.models import AuditLog
+        url = f'/api/bookings/{self.booking.id}/force_cancel/'
+        response = self.client.post(url, {'reason': 'Emergency cancellation'})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Verify AuditLog created
+        log = AuditLog.objects.filter(action='force_cancel_booking').first()
+        self.assertIsNotNone(log)
+        self.assertEqual(log.admin, self.admin_user)
+        self.assertIn(str(self.booking.id), log.target)
+        self.assertIn('Emergency cancellation', log.details)
+
+    def test_audit_log_created_on_dispute_toggle(self):
+        from bookings.models import AuditLog
+        url = f'/api/bookings/{self.booking.id}/admin_toggle_dispute/'
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        log = AuditLog.objects.filter(action='flag_dispute').first()
+        self.assertIsNotNone(log)
+        self.assertEqual(log.admin, self.admin_user)
+        self.assertIn(str(self.booking.id), log.target)
+
+    def test_audit_log_created_on_user_suspend_unsuspend(self):
+        from bookings.models import AuditLog
+        
+        # Suspend
+        url_suspend = '/api/profile/admin/suspend/'
+        response = self.client.post(url_suspend, {'user_id': self.student_user.id})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        log_suspend = AuditLog.objects.filter(action='suspend_user').first()
+        self.assertIsNotNone(log_suspend)
+        self.assertEqual(log_suspend.admin, self.admin_user)
+        self.assertIn(self.student_user.username, log_suspend.target)
+        
+        # Unsuspend
+        url_unsuspend = '/api/profile/admin/unsuspend/'
+        response = self.client.post(url_unsuspend, {'user_id': self.student_user.id})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        log_unsuspend = AuditLog.objects.filter(action='unsuspend_user').first()
+        self.assertIsNotNone(log_unsuspend)
+        self.assertEqual(log_unsuspend.admin, self.admin_user)
+        self.assertIn(self.student_user.username, log_unsuspend.target)
+
+    def test_audit_log_created_on_teacher_approve_reject(self):
+        from bookings.models import AuditLog
+        
+        # Teacher approve
+        url_approve = f'/api/teacher/{self.teacher.id}/approve/'
+        response = self.client.post(url_approve)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        log_approve = AuditLog.objects.filter(action='approve_teacher').first()
+        self.assertIsNotNone(log_approve)
+        self.assertEqual(log_approve.admin, self.admin_user)
+        
+        # Reset and reject
+        url_reject = f'/api/teacher/{self.teacher.id}/reject/'
+        response = self.client.post(url_reject, {'reason': 'Insufficient qualifications'})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        log_reject = AuditLog.objects.filter(action='reject_teacher').first()
+        self.assertIsNotNone(log_reject)
+        self.assertEqual(log_reject.admin, self.admin_user)
+        self.assertIn('Insufficient qualifications', log_reject.details)
+
+
 
 
 
