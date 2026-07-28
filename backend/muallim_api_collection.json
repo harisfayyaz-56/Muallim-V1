@@ -2,7 +2,7 @@
 	"info": {
 		"_postman_id": "8b5f5432-8dfd-4a12-b9cf-898fcf9a3e23",
 		"name": "Muallim API Collection",
-		"description": "API collection for Muallim backend endpoints including Authentication, Profiles, Bookings, Teacher Management, and Chats.",
+		"description": "Complete API collection for Muallim backend endpoints including Authentication, Profiles, Bookings, Teacher Management, Admin Tools, Chats, and Reviews.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 	},
 	"item": [
@@ -16,14 +16,8 @@
 						"header": [],
 						"url": {
 							"raw": "{{base_url}}/api/health/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"health",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "health", ""]
 						}
 					},
 					"response": []
@@ -41,23 +35,12 @@
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"username\": \"teststudent\",\n    \"email\": \"student@example.com\",\n    \"password\": \"Password123!\",\n    \"first_name\": \"Test\",\n    \"last_name\": \"Student\",\n    \"user_type\": \"student\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/auth/register/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"auth",
-								"register",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "auth", "register", ""]
 						}
 					},
 					"response": []
@@ -87,23 +70,12 @@
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"username\": \"teststudent\",\n    \"password\": \"Password123!\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/auth/token/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"auth",
-								"token",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "auth", "token", ""]
 						}
 					},
 					"response": []
@@ -116,24 +88,12 @@
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"refresh\": \"{{refresh_token}}\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/auth/token/refresh/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"auth",
-								"token",
-								"refresh",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "auth", "token", "refresh", ""]
 						}
 					},
 					"response": []
@@ -146,23 +106,12 @@
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"uid\": \"uid-from-email-link\",\n    \"token\": \"token-from-email-link\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/auth/verify-email/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"auth",
-								"verify-email",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "auth", "verify-email", ""]
 						}
 					},
 					"response": []
@@ -175,23 +124,12 @@
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"email\": \"student@example.com\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/auth/password-reset/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"auth",
-								"password-reset",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "auth", "password-reset", ""]
 						}
 					},
 					"response": []
@@ -204,23 +142,12 @@
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"uid\": \"uid-from-email\",\n    \"token\": \"token-from-email\",\n    \"new_password\": \"NewPassword123!\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/auth/password-reset-confirm/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"auth",
-								"password-reset-confirm",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "auth", "password-reset-confirm", ""]
 						}
 					},
 					"response": []
@@ -233,23 +160,12 @@
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"email\": \"student@example.com\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/auth/resend-verification/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"auth",
-								"resend-verification",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "auth", "resend-verification", ""]
 						}
 					},
 					"response": []
@@ -262,23 +178,12 @@
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"access_token\": \"google-access-token\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/auth/google/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"auth",
-								"google",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "auth", "google", ""]
 						}
 					},
 					"response": []
@@ -287,33 +192,16 @@
 					"name": "Logout",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"refresh\": \"{{refresh_token}}\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/auth/logout/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"auth",
-								"logout",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "auth", "logout", ""]
 						}
 					},
 					"response": []
@@ -327,24 +215,11 @@
 					"name": "Get My Profile",
 					"request": {
 						"method": "GET",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/profile/me/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"profile",
-								"me",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "profile", "me", ""]
 						}
 					},
 					"response": []
@@ -353,33 +228,16 @@
 					"name": "Update My Profile",
 					"request": {
 						"method": "PATCH",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"first_name\": \"UpdatedFirstName\",\n    \"last_name\": \"UpdatedLastName\",\n    \"location\": \"Dubai, UAE\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/profile/me/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"profile",
-								"me",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "profile", "me", ""]
 						}
 					},
 					"response": []
@@ -388,33 +246,16 @@
 					"name": "Update Timezone",
 					"request": {
 						"method": "PATCH",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"timezone\": \"Asia/Kolkata\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/profile/timezone/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"profile",
-								"timezone",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "profile", "timezone", ""]
 						}
 					},
 					"response": []
@@ -423,24 +264,29 @@
 					"name": "Get Available Timezones",
 					"request": {
 						"method": "GET",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/profile/timezones/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"profile",
-								"timezones",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "profile", "timezones", ""]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Set Password (Google Users)",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"new_password\": \"NewPassword123!\"\n}",
+							"options": {"raw": {"language": "json"}}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/profile/set-password/",
+							"host": ["{{base_url}}"],
+							"path": ["api", "profile", "set-password", ""]
 						}
 					},
 					"response": []
@@ -449,33 +295,16 @@
 					"name": "Change Password",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"current_password\": \"Password123!\",\n    \"new_password\": \"NewPassword123!\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/profile/change-password/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"profile",
-								"change-password",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "profile", "change-password", ""]
 						}
 					},
 					"response": []
@@ -484,24 +313,11 @@
 					"name": "Delete Account",
 					"request": {
 						"method": "DELETE",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/profile/delete-account/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"profile",
-								"delete-account",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "profile", "delete-account", ""]
 						}
 					},
 					"response": []
@@ -510,34 +326,69 @@
 					"name": "Upload Avatar",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"body": {
 							"mode": "formdata",
-							"formdata": [
-								{
-									"key": "profile_picture",
-									"type": "file",
-									"src": []
-								}
-							]
+							"formdata": [{"key": "profile_picture", "type": "file", "src": []}]
 						},
 						"url": {
 							"raw": "{{base_url}}/api/profile/avatar/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"profile",
-								"avatar",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "profile", "avatar", ""]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Admin - Users",
+			"item": [
+				{
+					"name": "List All Users (Admin)",
+					"request": {
+						"method": "GET",
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
+						"url": {
+							"raw": "{{base_url}}/api/profile/admin/users/",
+							"host": ["{{base_url}}"],
+							"path": ["api", "profile", "admin", "users", ""]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Suspend User (Admin)",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"user_id\": 2\n}",
+							"options": {"raw": {"language": "json"}}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/profile/admin/suspend/",
+							"host": ["{{base_url}}"],
+							"path": ["api", "profile", "admin", "suspend", ""]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Unsuspend User (Admin)",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"user_id\": 2\n}",
+							"options": {"raw": {"language": "json"}}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/profile/admin/unsuspend/",
+							"host": ["{{base_url}}"],
+							"path": ["api", "profile", "admin", "unsuspend", ""]
 						}
 					},
 					"response": []
@@ -548,19 +399,39 @@
 			"name": "Teacher Profile",
 			"item": [
 				{
-					"name": "List Teachers (Approved)",
+					"name": "List Teachers (Paginated, Approved)",
 					"request": {
 						"method": "GET",
 						"header": [],
 						"url": {
-							"raw": "{{base_url}}/api/teacher/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"teacher",
-								""
+							"raw": "{{base_url}}/api/teacher/?page=1&limit=12",
+							"host": ["{{base_url}}"],
+							"path": ["api", "teacher", ""],
+							"query": [
+								{"key": "page", "value": "1"},
+								{"key": "limit", "value": "12"}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "List Teachers (With Filters)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/teacher/?page=1&limit=12&search=arabic&categories=Quran&min_rate=10&max_rate=100&ordering=-rating",
+							"host": ["{{base_url}}"],
+							"path": ["api", "teacher", ""],
+							"query": [
+								{"key": "page", "value": "1"},
+								{"key": "limit", "value": "12"},
+								{"key": "search", "value": "arabic"},
+								{"key": "categories", "value": "Quran"},
+								{"key": "min_rate", "value": "10"},
+								{"key": "max_rate", "value": "100"},
+								{"key": "ordering", "value": "-rating"}
 							]
 						}
 					},
@@ -573,15 +444,8 @@
 						"header": [],
 						"url": {
 							"raw": "{{base_url}}/api/teacher/{{teacher_id}}/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"teacher",
-								"{{teacher_id}}",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "teacher", "{{teacher_id}}", ""]
 						}
 					},
 					"response": []
@@ -590,24 +454,11 @@
 					"name": "Get My Teacher Profile",
 					"request": {
 						"method": "GET",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/teacher/me/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"teacher",
-								"me",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "teacher", "me", ""]
 						}
 					},
 					"response": []
@@ -616,33 +467,16 @@
 					"name": "Create Teacher Profile",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"headline\": \"Senior Quran & Arabic tutor\",\n    \"bio\": \"Experienced teacher with over 5 years of teaching Quran and Tajweed.\",\n    \"hourly_rate\": 25.00,\n    \"subjects\": \"Quran, Tajweed, Arabic\",\n    \"experience_level\": \"senior\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/teacher/me/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"teacher",
-								"me",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "teacher", "me", ""]
 						}
 					},
 					"response": []
@@ -651,157 +485,96 @@
 					"name": "Update Teacher Profile",
 					"request": {
 						"method": "PATCH",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"hourly_rate\": 30.00,\n    \"headline\": \"Highly Qualified Arabic & Tajweed Expert\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/teacher/me/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"teacher",
-								"me",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "teacher", "me", ""]
 						}
 					},
 					"response": []
 				},
 				{
-					"name": "Get Teacher Availability Grid",
+					"name": "Get Teacher Availability Grid (My Own)",
 					"request": {
 						"method": "GET",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/teacher/me/availability/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"teacher",
-								"me",
-								"availability",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "teacher", "me", "availability", ""]
 						}
 					},
 					"response": []
 				},
 				{
-					"name": "Update Teacher Availability Grid",
+					"name": "Update Teacher Availability Grid (My Own)",
 					"request": {
 						"method": "PATCH",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"session_duration\": 60,\n    \"grid\": {\n        \"monday\": [\"09:00\", \"10:00\", \"11:00\", \"15:00\"],\n        \"tuesday\": [\"09:00\", \"10:00\", \"11:00\"]\n    }\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/teacher/me/availability/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"teacher",
-								"me",
-								"availability",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "teacher", "me", "availability", ""]
 						}
 					},
 					"response": []
 				},
 				{
-					"name": "Get Public Availability Slots",
+					"name": "Get Public Availability Slots (By Day)",
 					"request": {
 						"method": "GET",
 						"header": [],
 						"url": {
 							"raw": "{{base_url}}/api/teacher/{{teacher_id}}/availability/?timezone=Asia/Kolkata",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"teacher",
-								"{{teacher_id}}",
-								"availability",
-								""
-							],
+							"host": ["{{base_url}}"],
+							"path": ["api", "teacher", "{{teacher_id}}", "availability", ""],
+							"query": [{"key": "timezone", "value": "Asia/Kolkata"}]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Bookable Slots on Specific Date",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/teacher/{{teacher_id}}/slots/?date=2026-08-01&duration=60&timezone=Asia/Kolkata",
+							"host": ["{{base_url}}"],
+							"path": ["api", "teacher", "{{teacher_id}}", "slots", ""],
 							"query": [
-								{
-									"key": "timezone",
-									"value": "Asia/Kolkata"
-								}
+								{"key": "date", "value": "2026-08-01"},
+								{"key": "duration", "value": "60"},
+								{"key": "timezone", "value": "Asia/Kolkata"}
 							]
 						}
 					},
 					"response": []
 				},
 				{
-					"name": "Get Bookable Slots on Date",
+					"name": "Get Bookable Slots for Week (Weekly Slots)",
 					"request": {
 						"method": "GET",
 						"header": [],
 						"url": {
-							"raw": "{{base_url}}/api/teacher/{{teacher_id}}/slots/?date=2026-07-02&duration=60&timezone=Asia/Kolkata",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"teacher",
-								"{{teacher_id}}",
-								"slots",
-								""
-							],
+							"raw": "{{base_url}}/api/teacher/{{teacher_id}}/weekly_slots/?date=2026-08-01&duration=60&timezone=Asia/Kolkata",
+							"host": ["{{base_url}}"],
+							"path": ["api", "teacher", "{{teacher_id}}", "weekly_slots", ""],
 							"query": [
-								{
-									"key": "date",
-									"value": "2026-07-02"
-								},
-								{
-									"key": "duration",
-									"value": "60"
-								},
-								{
-									"key": "timezone",
-									"value": "Asia/Kolkata"
-								}
+								{"key": "date", "value": "2026-08-01"},
+								{"key": "duration", "value": "60"},
+								{"key": "timezone", "value": "Asia/Kolkata"}
 							]
 						}
 					},
@@ -814,15 +587,57 @@
 						"header": [],
 						"url": {
 							"raw": "{{base_url}}/api/teacher/categories/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"teacher",
-								"categories",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "teacher", "categories", ""]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Admin - Teacher Applications",
+			"item": [
+				{
+					"name": "List All Teacher Applications (Admin)",
+					"request": {
+						"method": "GET",
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
+						"url": {
+							"raw": "{{base_url}}/api/teacher/applications/",
+							"host": ["{{base_url}}"],
+							"path": ["api", "teacher", "applications", ""]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Approve Teacher (Admin)",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
+						"url": {
+							"raw": "{{base_url}}/api/teacher/{{teacher_id}}/approve/",
+							"host": ["{{base_url}}"],
+							"path": ["api", "teacher", "{{teacher_id}}", "approve", ""]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Reject Teacher (Admin)",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"reason\": \"Incomplete credentials or documentation provided.\"\n}",
+							"options": {"raw": {"language": "json"}}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/teacher/{{teacher_id}}/reject/",
+							"host": ["{{base_url}}"],
+							"path": ["api", "teacher", "{{teacher_id}}", "reject", ""]
 						}
 					},
 					"response": []
@@ -836,29 +651,12 @@
 					"name": "List Bookings (As Student)",
 					"request": {
 						"method": "GET",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/bookings/?role=student",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"bookings",
-								""
-							],
-							"query": [
-								{
-									"key": "role",
-									"value": "student"
-								}
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", ""],
+							"query": [{"key": "role", "value": "student"}]
 						}
 					},
 					"response": []
@@ -867,81 +665,12 @@
 					"name": "List Bookings (As Teacher)",
 					"request": {
 						"method": "GET",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/bookings/?role=teacher",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"bookings",
-								""
-							],
-							"query": [
-								{
-									"key": "role",
-									"value": "teacher"
-								}
-							]
-						}
-					},
-					"response": []
-				},
-				{
-					"name": "Get Student Metrics",
-					"request": {
-						"method": "GET",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
-						"url": {
-							"raw": "{{base_url}}/api/bookings/student_metrics/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"bookings",
-								"student_metrics",
-								""
-							]
-						}
-					},
-					"response": []
-				},
-				{
-					"name": "Get Teacher Metrics",
-					"request": {
-						"method": "GET",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
-						"url": {
-							"raw": "{{base_url}}/api/bookings/teacher_metrics/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"bookings",
-								"teacher_metrics",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", ""],
+							"query": [{"key": "role", "value": "teacher"}]
 						}
 					},
 					"response": []
@@ -950,86 +679,47 @@
 					"name": "Create Booking",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"teacher_id\": {{teacher_id}},\n    \"subject\": \"Quran\",\n    \"scheduled_date\": \"2026-07-02T10:00:00Z\",\n    \"duration_minutes\": 60,\n    \"amount\": \"100.00\",\n    \"notes\": \"Would like to focus on basic grammar and Tajweed rules.\",\n    \"description\": \"Would like to focus on basic grammar and Tajweed rules.\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"raw": "{\n    \"teacher_id\": {{teacher_id}},\n    \"subject\": \"Quran\",\n    \"scheduled_date\": \"2026-08-10T10:00:00Z\",\n    \"duration_minutes\": 60,\n    \"amount\": \"100.00\",\n    \"notes\": \"Would like to focus on basic grammar and Tajweed rules.\",\n    \"description\": \"Would like to focus on basic grammar and Tajweed rules.\"\n}",
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/bookings/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"bookings",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", ""]
 						}
 					},
 					"response": []
 				},
 				{
-					"name": "Approve Booking",
+					"name": "Approve Booking (Teacher)",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/bookings/{{booking_id}}/approve/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"bookings",
-								"{{booking_id}}",
-								"approve",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", "{{booking_id}}", "approve", ""]
 						}
 					},
 					"response": []
 				},
 				{
-					"name": "Reject Booking",
+					"name": "Reject Booking (Teacher)",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"reason\": \"I am unavailable on this date.\"\n}",
+							"options": {"raw": {"language": "json"}}
+						},
 						"url": {
 							"raw": "{{base_url}}/api/bookings/{{booking_id}}/reject/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"bookings",
-								"{{booking_id}}",
-								"reject",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", "{{booking_id}}", "reject", ""]
 						}
 					},
 					"response": []
@@ -1038,25 +728,11 @@
 					"name": "Cancel Booking",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/bookings/{{booking_id}}/cancel/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"bookings",
-								"{{booking_id}}",
-								"cancel",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", "{{booking_id}}", "cancel", ""]
 						}
 					},
 					"response": []
@@ -1065,25 +741,11 @@
 					"name": "Start Booking Session",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/bookings/{{booking_id}}/start_session/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"bookings",
-								"{{booking_id}}",
-								"start_session",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", "{{booking_id}}", "start_session", ""]
 						}
 					},
 					"response": []
@@ -1092,133 +754,186 @@
 					"name": "End Booking Session",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/bookings/{{booking_id}}/end_session/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"bookings",
-								"{{booking_id}}",
-								"end_session",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", "{{booking_id}}", "end_session", ""]
 						}
 					},
 					"response": []
 				},
 				{
-					"name": "Pay Extra (Overtime)",
+					"name": "Mark Complete (Teacher)",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
-						"url": {
-							"raw": "{{base_url}}/api/bookings/{{booking_id}}/pay_extra/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"bookings",
-								"{{booking_id}}",
-								"pay_extra",
-								""
-							]
-						}
-					},
-					"response": []
-				},
-				{
-					"name": "Mark Complete",
-					"request": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/bookings/{{booking_id}}/complete/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"bookings",
-								"{{booking_id}}",
-								"complete",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", "{{booking_id}}", "complete", ""]
 						}
 					},
 					"response": []
 				},
 				{
-					"name": "Report Teacher No-Show",
+					"name": "Pay Extra / Overtime (Student)",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
+						"url": {
+							"raw": "{{base_url}}/api/bookings/{{booking_id}}/pay_extra/",
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", "{{booking_id}}", "pay_extra", ""]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Report Teacher No-Show (Student)",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/bookings/{{booking_id}}/report_teacher_no_show/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"bookings",
-								"{{booking_id}}",
-								"report_teacher_no_show",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", "{{booking_id}}", "report_teacher_no_show", ""]
 						}
 					},
 					"response": []
 				},
 				{
-					"name": "Report Student No-Show",
+					"name": "Report Student No-Show (Teacher)",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/bookings/{{booking_id}}/report_student_no_show/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"bookings",
-								"{{booking_id}}",
-								"report_student_no_show",
-								""
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", "{{booking_id}}", "report_student_no_show", ""]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Student Metrics",
+					"request": {
+						"method": "GET",
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
+						"url": {
+							"raw": "{{base_url}}/api/bookings/student_metrics/",
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", "student_metrics", ""]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Teacher Metrics",
+					"request": {
+						"method": "GET",
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
+						"url": {
+							"raw": "{{base_url}}/api/bookings/teacher_metrics/",
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", "teacher_metrics", ""]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Admin - Bookings",
+			"item": [
+				{
+					"name": "List All Bookings (Admin)",
+					"request": {
+						"method": "GET",
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
+						"url": {
+							"raw": "{{base_url}}/api/bookings/",
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", ""]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Force Cancel Booking (Admin)",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"reason\": \"Booking violated platform terms of service.\"\n}",
+							"options": {"raw": {"language": "json"}}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/bookings/{{booking_id}}/force_cancel/",
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", "{{booking_id}}", "force_cancel", ""]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Toggle Dispute Flag (Admin)",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
+						"url": {
+							"raw": "{{base_url}}/api/bookings/{{booking_id}}/admin_toggle_dispute/",
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", "{{booking_id}}", "admin_toggle_dispute", ""]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Override No-Show Outcome (Admin)",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
+						"url": {
+							"raw": "{{base_url}}/api/bookings/{{booking_id}}/admin_override_no_show/",
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", "{{booking_id}}", "admin_override_no_show", ""]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Admin Metrics",
+					"request": {
+						"method": "GET",
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
+						"url": {
+							"raw": "{{base_url}}/api/bookings/admin_metrics/?start_date=2026-07-01&end_date=2026-07-31",
+							"host": ["{{base_url}}"],
+							"path": ["api", "bookings", "admin_metrics", ""],
+							"query": [
+								{"key": "start_date", "value": "2026-07-01"},
+								{"key": "end_date", "value": "2026-07-31"}
 							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Admin - Audit Logs",
+			"item": [
+				{
+					"name": "View Audit Logs (Django Admin Panel)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/bookings/auditlog/",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "bookings", "auditlog", ""]
 						}
 					},
 					"response": []
@@ -1232,24 +947,11 @@
 					"name": "List Chat Threads",
 					"request": {
 						"method": "GET",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/chat/threads/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"chat",
-								"threads",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "chat", "threads", ""]
 						}
 					},
 					"response": []
@@ -1258,25 +960,11 @@
 					"name": "Retrieve Chat History",
 					"request": {
 						"method": "GET",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/chat/threads/{{thread_id}}/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"chat",
-								"threads",
-								"{{thread_id}}",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "chat", "threads", "{{thread_id}}", ""]
 						}
 					},
 					"response": []
@@ -1285,34 +973,16 @@
 					"name": "Start Thread",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"teacher_id\": {{teacher_id}}\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/chat/threads/start/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"chat",
-								"threads",
-								"start",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "chat", "threads", "start", ""]
 						}
 					},
 					"response": []
@@ -1321,35 +991,16 @@
 					"name": "Send Message",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"content\": \"Hello teacher, looking forward to our class!\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/chat/threads/{{thread_id}}/send_message/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"chat",
-								"threads",
-								"{{thread_id}}",
-								"send_message",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "chat", "threads", "{{thread_id}}", "send_message", ""]
 						}
 					},
 					"response": []
@@ -1358,26 +1009,11 @@
 					"name": "Mark Thread As Read",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"url": {
 							"raw": "{{base_url}}/api/chat/threads/{{thread_id}}/mark_read/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"chat",
-								"threads",
-								"{{thread_id}}",
-								"mark_read",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "chat", "threads", "{{thread_id}}", "mark_read", ""]
 						}
 					},
 					"response": []
@@ -1388,26 +1024,15 @@
 			"name": "Reviews",
 			"item": [
 				{
-					"name": "List Reviews",
+					"name": "List Reviews (For Teacher)",
 					"request": {
 						"method": "GET",
 						"header": [],
 						"url": {
 							"raw": "{{base_url}}/api/reviews/?teacher={{teacher_id}}",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"reviews",
-								""
-							],
-							"query": [
-								{
-									"key": "teacher",
-									"value": "{{teacher_id}}"
-								}
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "reviews", ""],
+							"query": [{"key": "teacher", "value": "{{teacher_id}}"}]
 						}
 					},
 					"response": []
@@ -1416,32 +1041,16 @@
 					"name": "Create Review",
 					"request": {
 						"method": "POST",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}",
-								"type": "text"
-							}
-						],
+						"header": [{"key": "Authorization", "value": "Bearer {{access_token}}", "type": "text"}],
 						"body": {
 							"mode": "raw",
 							"raw": "{\n    \"booking\": {{booking_id}},\n    \"rating\": 5,\n    \"title\": \"Excellent lesson!\",\n    \"comment\": \"The teacher explained everything very clearly. Recommend to everyone!\",\n    \"teaching_quality\": 5,\n    \"communication\": 5,\n    \"punctuality\": 5\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
+							"options": {"raw": {"language": "json"}}
 						},
 						"url": {
 							"raw": "{{base_url}}/api/reviews/",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"reviews",
-								""
-							]
+							"host": ["{{base_url}}"],
+							"path": ["api", "reviews", ""]
 						}
 					},
 					"response": []
