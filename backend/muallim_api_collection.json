@@ -1519,6 +1519,46 @@
 						}
 					},
 					"response": []
+				},
+				{
+					"name": "Get Messages in Thread (Paginated, 15 per page)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{access_token}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/chat/threads/{{thread_id}}/messages/?page=1",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"chat",
+								"threads",
+								"{{thread_id}}",
+								"messages",
+								""
+							],
+							"query": [
+								{
+									"key": "page",
+									"value": "1"
+								},
+								{
+									"key": "page_size",
+									"value": "15",
+									"description": "Default: 15. Max: 100",
+									"disabled": true
+								}
+							]
+						}
+					},
+					"response": []
 				}
 			]
 		},
@@ -1526,12 +1566,12 @@
 			"name": "Reviews",
 			"item": [
 				{
-					"name": "List Reviews",
+					"name": "List Reviews (Paginated, 5 per page)",
 					"request": {
 						"method": "GET",
 						"header": [],
 						"url": {
-							"raw": "{{base_url}}/api/reviews/?teacher={{teacher_id}}",
+							"raw": "{{base_url}}/api/reviews/?teacher={{teacher_id}}&page=1",
 							"host": [
 								"{{base_url}}"
 							],
@@ -1544,6 +1584,16 @@
 								{
 									"key": "teacher",
 									"value": "{{teacher_id}}"
+								},
+								{
+									"key": "page",
+									"value": "1"
+								},
+								{
+									"key": "page_size",
+									"value": "5",
+									"description": "Default: 5. Max: 100",
+									"disabled": true
 								}
 							]
 						}
