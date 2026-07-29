@@ -261,7 +261,7 @@
 						"header": [],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"access_token\": \"google-access-token\"\n}",
+							"raw": "{\n    \"id_token\": \"google-id-token-from-frontend\"\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -277,6 +277,35 @@
 								"api",
 								"auth",
 								"google",
+								""
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Set Password By Email (No-Auth, for Google users)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"email\": \"user@example.com\",\n    \"password\": \"NewPassword123!\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/auth/set-password-by-email/",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"set-password-by-email",
 								""
 							]
 						}
@@ -446,6 +475,41 @@
 					"response": []
 				},
 				{
+					"name": "Set Password (Google Sign-In Users)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{access_token}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"new_password\": \"NewPassword123!\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/profile/set-password/",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"profile",
+								"set-password",
+								""
+							]
+						}
+					},
+					"response": []
+				},
+				{
 					"name": "Change Password",
 					"request": {
 						"method": "POST",
@@ -553,7 +617,7 @@
 						"method": "GET",
 						"header": [],
 						"url": {
-							"raw": "{{base_url}}/api/teacher/",
+							"raw": "{{base_url}}/api/teacher/?page=1&limit=12",
 							"host": [
 								"{{base_url}}"
 							],
@@ -561,6 +625,65 @@
 								"api",
 								"teacher",
 								""
+							],
+							"query": [
+								{
+									"key": "page",
+									"value": "1"
+								},
+								{
+									"key": "limit",
+									"value": "12"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "List Teachers (With Filters)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/teacher/?page=1&limit=12&search=arabic&categories=Quran&min_rate=10&max_rate=100&ordering=-rating",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"teacher",
+								""
+							],
+							"query": [
+								{
+									"key": "page",
+									"value": "1"
+								},
+								{
+									"key": "limit",
+									"value": "12"
+								},
+								{
+									"key": "search",
+									"value": "arabic"
+								},
+								{
+									"key": "categories",
+									"value": "Quran"
+								},
+								{
+									"key": "min_rate",
+									"value": "10"
+								},
+								{
+									"key": "max_rate",
+									"value": "100"
+								},
+								{
+									"key": "ordering",
+									"value": "-rating"
+								}
 							]
 						}
 					},
@@ -778,7 +901,7 @@
 						"method": "GET",
 						"header": [],
 						"url": {
-							"raw": "{{base_url}}/api/teacher/{{teacher_id}}/slots/?date=2026-07-02&duration=60&timezone=Asia/Kolkata",
+							"raw": "{{base_url}}/api/teacher/{{teacher_id}}/slots/?date=2026-08-01&duration=60&timezone=Asia/Kolkata",
 							"host": [
 								"{{base_url}}"
 							],
@@ -792,7 +915,42 @@
 							"query": [
 								{
 									"key": "date",
-									"value": "2026-07-02"
+									"value": "2026-08-01"
+								},
+								{
+									"key": "duration",
+									"value": "60"
+								},
+								{
+									"key": "timezone",
+									"value": "Asia/Kolkata"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Bookable Slots for Week (Weekly Slots)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/teacher/{{teacher_id}}/weekly_slots/?date=2026-08-01&duration=60&timezone=Asia/Kolkata",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"teacher",
+								"{{teacher_id}}",
+								"weekly_slots",
+								""
+							],
+							"query": [
+								{
+									"key": "date",
+									"value": "2026-08-01"
 								},
 								{
 									"key": "duration",
@@ -959,7 +1117,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"teacher_id\": {{teacher_id}},\n    \"subject\": \"Quran\",\n    \"scheduled_date\": \"2026-07-02T10:00:00Z\",\n    \"duration_minutes\": 60,\n    \"amount\": \"100.00\",\n    \"notes\": \"Would like to focus on basic grammar and Tajweed rules.\",\n    \"description\": \"Would like to focus on basic grammar and Tajweed rules.\"\n}",
+							"raw": "{\n    \"teacher_id\": {{teacher_id}},\n    \"subject\": \"Quran\",\n    \"scheduled_date\": \"2026-08-10T10:00:00Z\",\n    \"duration_minutes\": 60,\n    \"amount\": \"100.00\",\n    \"notes\": \"Would like to focus on basic grammar and Tajweed rules.\",\n    \"description\": \"Would like to focus on basic grammar and Tajweed rules.\"\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -1018,6 +1176,15 @@
 								"type": "text"
 							}
 						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"reason\": \"I am unavailable on this date.\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
 						"url": {
 							"raw": "{{base_url}}/api/bookings/{{booking_id}}/reject/",
 							"host": [
@@ -1381,6 +1548,46 @@
 						}
 					},
 					"response": []
+				},
+				{
+					"name": "Get Messages in Thread (Paginated, 15 per page)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{access_token}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/chat/threads/{{thread_id}}/messages/?page=1",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"chat",
+								"threads",
+								"{{thread_id}}",
+								"messages",
+								""
+							],
+							"query": [
+								{
+									"key": "page",
+									"value": "1"
+								},
+								{
+									"key": "page_size",
+									"value": "15",
+									"description": "Default: 15. Max: 100",
+									"disabled": true
+								}
+							]
+						}
+					},
+					"response": []
 				}
 			]
 		},
@@ -1388,12 +1595,12 @@
 			"name": "Reviews",
 			"item": [
 				{
-					"name": "List Reviews",
+					"name": "List Reviews (Paginated, 5 per page)",
 					"request": {
 						"method": "GET",
 						"header": [],
 						"url": {
-							"raw": "{{base_url}}/api/reviews/?teacher={{teacher_id}}",
+							"raw": "{{base_url}}/api/reviews/?teacher={{teacher_id}}&page=1",
 							"host": [
 								"{{base_url}}"
 							],
@@ -1406,6 +1613,16 @@
 								{
 									"key": "teacher",
 									"value": "{{teacher_id}}"
+								},
+								{
+									"key": "page",
+									"value": "1"
+								},
+								{
+									"key": "page_size",
+									"value": "5",
+									"description": "Default: 5. Max: 100",
+									"disabled": true
 								}
 							]
 						}

@@ -103,3 +103,26 @@ export async function markThreadRead(token: string, threadId: string): Promise<{
 
   return response.json();
 }
+
+/**
+ * Fetch paginated messages for a thread
+ */
+export async function getThreadMessages(
+  token: string,
+  threadId: string,
+  page = 1,
+  pageSize = 15
+): Promise<{ count: number; next: string | null; previous: string | null; results: Message[] }> {
+  const response = await apiRequest(`${API_BASE}/chat/threads/${threadId}/messages/?page=${page}&page_size=${pageSize}`, {
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  }, token);
+
+  if (!response.ok) {
+    throw new Error('Failed to fetch messages');
+  }
+
+  return response.json();
+}

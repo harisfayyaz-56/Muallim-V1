@@ -4,7 +4,7 @@ import { Send, ArrowLeft, Loader2, AlertCircle } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { getProfile } from '../../api/profile';
 import defaultAvatar from '@/assets/def_avatar.avif';
-import { getThreads, markThreadRead } from '../../api/chat';
+import { getThreads, markThreadRead, getThreadMessages } from '../../api/chat';
 
 export function MessagesPage() {
   const location = useLocation();
@@ -16,7 +16,10 @@ export function MessagesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [loadingMoreMessages, setLoadingMoreMessages] = useState(false);
   const socketRef = useRef<WebSocket | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const isLoadingOlderMessagesRef = useRef(false);
 
   useEffect(() => {
     const token = localStorage.getItem('muallim_access_token');
@@ -49,7 +52,11 @@ export function MessagesPage() {
       try {
         const data = await getThreads(token);
         if (!isMounted) return;
-        setConversations(data);
+        const conversationsWithPages = data.map((c: any) => ({
+          ...c,
+          messagePage: 1,
+        }));
+        setConversations(conversationsWithPages);
         
         // Check query params
         const urlParams = new URLSearchParams(window.location.search);
@@ -198,9 +205,84 @@ export function MessagesPage() {
     }
   };
 
+  const loadMoreMessages = async () => {
+    if (!selectedConvId || loadingMoreMessages) return;
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+
+    const conv = conversations.find(c => String(c.id) === String(selectedConvId));
+    if (!conv) return;
+
+    const nextPage = (conv.messagePage || 1) + 1;
+    setLoadingMoreMessages(true);
+    isLoadingOlderMessagesRef.current = true;
+
+    try {
+      const res = await getThreadMessages(token, selectedConvId, nextPage);
+      const olderMessages = [...res.results].reverse();
+      
+      setConversations(prev => prev.map(c => {
+        if (String(c.id) !== String(selectedConvId)) return c;
+        const existingIds = new Set(c.messages.map((m: any) => m.id));
+        const filteredNew = olderMessages.filter((m: any) => !existingIds.has(m.id));
+
+        return {
+          ...c,
+          messagePage: nextPage,
+          totalMessages: res.count,
+          messages: [...filteredNew, ...c.messages]
+        };
+      }));
+    } catch (err) {
+      console.error('Error loading older messages:', err);
+      isLoadingOlderMessagesRef.current = false;
+    } finally {
+      setLoadingMoreMessages(false);
+    }
+  };
+
+  const scrollToBottom = (behavior: 'smooth' | 'auto' = 'smooth') => {
+    if (messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior });
+    }
+  };
+
+  useEffect(() => {
+    scrollToBottom('auto');
+  }, [selectedConvId]);
+
+  useEffect(() => {
+    if (isLoadingOlderMessagesRef.current) {
+      isLoadingOlderMessagesRef.current = false;
+      return;
+    }
+    scrollToBottom('smooth');
+  }, [selectedConv?.messages]);
+
   const formatTime = (ts: string) => {
     const d = new Date(ts);
     return d.toLocaleTimeString('en-AE', { hour: '2-digit', minute: '2-digit' });
+  };
+
+  const formatMessageTime = (ts: string) => {
+    const d = new Date(ts);
+    const today = new Date();
+    const isToday = d.getDate() === today.getDate() &&
+      d.getMonth() === today.getMonth() &&
+      d.getFullYear() === today.getFullYear();
+    if (isToday) {
+      return d.toLocaleTimeString('en-AE', { hour: '2-digit', minute: '2-digit' });
+    }
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const isYesterday = d.getDate() === yesterday.getDate() &&
+      d.getMonth() === yesterday.getMonth() &&
+      d.getFullYear() === yesterday.getFullYear();
+    const timeStr = d.toLocaleTimeString('en-AE', { hour: '2-digit', minute: '2-digit' });
+    if (isYesterday) {
+      return `Yesterday, ${timeStr}`;
+    }
+    return `${d.toLocaleDateString('en-AE', { day: 'numeric', month: 'short' })}, ${timeStr}`;
   };
 
 
@@ -226,11 +308,11 @@ export function MessagesPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8F6F1]">
+    <div className="h-screen flex flex-col overflow-hidden bg-[#F8F6F1]">
       <Navbar isLoggedIn />
-      <div className="pt-16 h-screen flex flex-col">
-        <div className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 flex flex-col">
-          <h1 className="text-[#0D1B2A] mb-4" style={{ fontFamily: 'Fraunces, serif', fontWeight: 700, fontSize: '1.5rem' }}>Messages</h1>
+      <div className="flex-1 flex flex-col pt-16 min-h-0">
+        <div className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 flex flex-col min-h-0">
+          <h1 className="text-[#0D1B2A] mb-4 shrink-0" style={{ fontFamily: 'Fraunces, serif', fontWeight: 700, fontSize: '1.5rem' }}>Messages</h1>
           
           {error ? (
             <div className="flex-1 flex flex-col items-center justify-center bg-white rounded-2xl border border-[rgba(13,27,42,0.08)] p-6 text-center">
@@ -312,9 +394,25 @@ export function MessagesPage() {
                         </Link>
                       )}
                     </div>
-
-                    <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
-                      {selectedConv.messages && selectedConv.messages.length === 0 ? (
+                     <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+                        {selectedConv.messages && selectedConv.messages.length > 0 && selectedConv.messages.length < (selectedConv.totalMessages || 0) && (
+                          <div className="flex justify-center pb-2">
+                            <button
+                              onClick={loadMoreMessages}
+                              disabled={loadingMoreMessages}
+                              className="text-xs text-[#C8962A] hover:text-[#b8851f] bg-[#C8962A]/10 hover:bg-[#C8962A]/20 px-3 py-1.5 rounded-full font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                            >
+                              {loadingMoreMessages ? (
+                                <>
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading...
+                                </>
+                              ) : (
+                                'Load previous messages'
+                              )}
+                            </button>
+                          </div>
+                        )}
+                        {selectedConv.messages && selectedConv.messages.length === 0 ? (
                         <div className="text-center text-xs text-[#9CA3AF] py-8">
                           No messages yet. Send a message to start the conversation!
                         </div>
@@ -337,12 +435,13 @@ export function MessagesPage() {
                                 >
                                   {msg.content}
                                 </div>
-                                <span className="text-[#9CA3AF] text-xs px-1">{formatTime(msg.timestamp)}</span>
+                                <span className="text-[#9CA3AF] text-xs px-1">{formatMessageTime(msg.timestamp)}</span>
                               </div>
                             </div>
                           );
                         })
                       )}
+                      <div ref={messagesEndRef} />
                     </div>
 
                     {/* Input */}

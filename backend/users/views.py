@@ -219,6 +219,16 @@ class UserProfileViewSet(viewsets.ModelViewSet):
         profile, _ = UserProfile.objects.get_or_create(user=target_user)
         profile.is_suspended = True
         profile.save()
+        
+        # Log action
+        from bookings.models import AuditLog
+        AuditLog.objects.create(
+            admin=request.user,
+            action='suspend_user',
+            target=f"User #{target_user.id} ({target_user.username})",
+            details="Suspended user account."
+        )
+        
         return Response({'detail': 'User suspended', 'is_suspended': True})
 
     @action(detail=False, methods=['post'], url_path='admin/unsuspend', permission_classes=[IsAuthenticated])
@@ -238,6 +248,16 @@ class UserProfileViewSet(viewsets.ModelViewSet):
         profile, _ = UserProfile.objects.get_or_create(user=target_user)
         profile.is_suspended = False
         profile.save()
+        
+        # Log action
+        from bookings.models import AuditLog
+        AuditLog.objects.create(
+            admin=request.user,
+            action='unsuspend_user',
+            target=f"User #{target_user.id} ({target_user.username})",
+            details="Unsuspended user account."
+        )
+        
         return Response({'detail': 'User unsuspended', 'is_suspended': False})
 
     @action(detail=False, methods=['delete'], url_path='delete-account', permission_classes=[IsAuthenticated])
@@ -454,6 +474,15 @@ class TeacherViewSet(viewsets.ModelViewSet):
         teacher.verification_date = timezone.now()
         teacher.save()
         
+        # Log action
+        from bookings.models import AuditLog
+        AuditLog.objects.create(
+            admin=request.user,
+            action='approve_teacher',
+            target=f"Teacher Profile #{teacher.id} ({teacher.user.username})",
+            details="Approved teacher's verification request via API."
+        )
+        
         # Send email to teacher
         try:
             teacher_name = teacher.user.get_full_name() or teacher.user.username
@@ -502,6 +531,15 @@ class TeacherViewSet(viewsets.ModelViewSet):
         teacher.status = 'rejected'
         teacher.rejection_reason = reason
         teacher.save()
+        
+        # Log action
+        from bookings.models import AuditLog
+        AuditLog.objects.create(
+            admin=request.user,
+            action='reject_teacher',
+            target=f"Teacher Profile #{teacher.id} ({teacher.user.username})",
+            details=f"Rejected teacher's verification request via API. Reason: {reason}"
+        )
         
         # Send email to teacher
         try:

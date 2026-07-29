@@ -1,5 +1,5 @@
 from users.models import UserProfile, Teacher, Student, TeacherAvailability
-from bookings.models import Booking, Dispute, Payment
+from bookings.models import Booking, Dispute, Payment, AuditLog
 from reviews.models import Review
 from chat.models import Thread, Message
 
@@ -14,4 +14,5 @@ __all__ = [
     'Thread',
     'Message',
     'Dispute',
+    'AuditLog',
 ]

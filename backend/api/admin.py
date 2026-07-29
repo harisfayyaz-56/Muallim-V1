@@ -6,7 +6,7 @@ from django.core.mail import send_mail
 import os
 from users.models import UserProfile, Teacher, Student, TeacherAvailability, SubjectCategory
 from reviews.models import Review
-from bookings.models import Booking, Payment, Dispute
+from bookings.models import Booking, Payment, Dispute, AuditLog
 from chat.models import Thread, Message
 
 
@@ -164,6 +164,15 @@ class TeacherAdmin(admin.ModelAdmin):
             teacher.verification_date = timezone.now()
             teacher.save()
             
+            # Log action
+            from bookings.models import AuditLog
+            AuditLog.objects.create(
+                admin=request.user,
+                action='approve_teacher',
+                target=f"Teacher Profile #{teacher.id} ({teacher.user.username})",
+                details="Approved teacher's verification request via Admin Action."
+            )
+            
             # Send email
             try:
                 teacher_name = teacher.user.get_full_name() or teacher.user.username
@@ -213,6 +222,15 @@ class TeacherAdmin(admin.ModelAdmin):
                 teacher.status = 'rejected'
                 teacher.rejection_reason = reason
                 teacher.save()
+                
+                # Log action
+                from bookings.models import AuditLog
+                AuditLog.objects.create(
+                    admin=request.user,
+                    action='reject_teacher',
+                    target=f"Teacher Profile #{teacher.id} ({teacher.user.username})",
+                    details=f"Rejected teacher's verification request via Admin Action. Reason: {reason}"
+                )
                 
                 # Send email
                 try:
@@ -328,7 +346,7 @@ class BookingAdmin(admin.ModelAdmin):
         'teacher__user__username', 'teacher__user__email', 'teacher__user__profile__phone',
         'subject'
     )
-    readonly_fields = ('created_at', 'updated_at', 'completed_at', 'student_contact', 'teacher_contact', 'meeting_link_status')
+    readonly_fields = ('created_at', 'updated_at', 'completed_at', 'student_contact', 'teacher_contact', 'meeting_link_status', 'chat_history_viewer')
     fieldsets = (
         ('Participants', {'fields': ('student', 'teacher')}),
         ('Contact Info', {'fields': ('student_contact', 'teacher_contact')}),
@@ -336,6 +354,7 @@ class BookingAdmin(admin.ModelAdmin):
         ('Meeting', {'fields': ('meeting_link', 'meeting_link_status')}),
         ('Booking Info', {'fields': ('status', 'amount', 'notes')}),
         ('Reminders', {'fields': ('reminder_24h_sent', 'reminder_1h_sent')}),
+        ('Dispute Support', {'fields': ('chat_history_viewer',)}),
         ('Timestamps', {'fields': ('created_at', 'updated_at', 'completed_at'), 'classes': ('collapse',)}),
     )
     actions = ['retry_meeting_link_generation']
@@ -562,6 +581,39 @@ class BookingAdmin(admin.ModelAdmin):
             '<strong>Email:</strong> {}<br/><strong>Phone:</strong> {}',
             teacher_user.email or 'N/A', phone or 'N/A'
         )
+
+    def chat_history_viewer(self, obj):
+        from chat.models import Thread
+        from django.utils.safestring import mark_safe
+        
+        is_disputed = obj.is_disputed or hasattr(obj, 'dispute')
+        if not is_disputed:
+            return "Chat history is restricted to disputed bookings only."
+            
+        thread = Thread.objects.filter(student=obj.student, teacher=obj.teacher.user).first()
+        if not thread:
+            return "No chat history found for this booking."
+            
+        messages = thread.messages.order_by('created_at')
+        
+        html = '<div style="max-height: 400px; overflow-y: auto; border: 1px solid #ccc; padding: 15px; background: #fafafa; border-radius: 8px; font-family: Arial, sans-serif;">'
+        for msg in messages:
+            is_student = msg.sender == obj.student
+            align = "left" if is_student else "right"
+            bg = "#e3f2fd" if is_student else "#f1f8e9"
+            margin = "margin-right: auto;" if is_student else "margin-left: auto;"
+            sender_name = msg.sender.get_full_name() or msg.sender.username
+            
+            html += f'<div style="text-align: {align}; margin-bottom: 10px;">'
+            html += f'<div style="display: inline-block; padding: 8px 12px; background-color: {bg}; border-radius: 8px; border: 1px solid #ddd; text-align: left; max-width: 70%; {margin}">'
+            html += f'<strong style="font-size: 11px; color: #555;">{sender_name}</strong>'
+            html += f'<span style="font-size: 9px; color: #888; margin-left: 8px;">{msg.created_at.strftime("%Y-%m-%d %H:%M")}</span>'
+            html += f'<p style="margin: 4px 0 0 0; font-size: 13px; color: #333; line-height: 1.4; white-space: pre-wrap;">{msg.content}</p>'
+            html += '</div></div>'
+        html += '</div>'
+        return mark_safe(html)
+    chat_history_viewer.short_description = "Chat History"
+
     def force_cancel_button(self, obj):
         from django.urls import reverse
         if obj.status == 'cancelled':
@@ -605,6 +657,15 @@ class BookingAdmin(admin.ModelAdmin):
             booking.cancellation_fee = Decimal('0.00')
             booking.refund_amount = booking.amount
             booking.save()
+            
+            # Log action
+            from bookings.models import AuditLog
+            AuditLog.objects.create(
+                admin=request.user,
+                action='force_cancel_booking',
+                target=f"Booking #{booking.id}",
+                details=f"Force-cancelled booking via Admin Portal. Reason: {reason}"
+            )
             
             if hasattr(booking, 'payment'):
                 payment = booking.payment
@@ -661,6 +722,19 @@ class ThreadAdmin(admin.ModelAdmin):
     list_filter = ('created_at', 'updated_at')
     search_fields = ('student__username', 'teacher__username')
 
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        from django.db.models import Q
+        from bookings.models import Booking, Dispute
+        disputed_booking_ids = set(Booking.objects.filter(is_disputed=True).values_list('id', flat=True)) | set(Dispute.objects.values_list('booking_id', flat=True))
+        pairs = Booking.objects.filter(id__in=disputed_booking_ids).values_list('student_id', 'teacher__user_id')
+        if not pairs:
+            return qs.none()
+        q_filter = Q()
+        for student_id, teacher_user_id in pairs:
+            q_filter |= Q(student_id=student_id, teacher_id=teacher_user_id)
+        return qs.filter(q_filter)
+
 
 # =====================
 # Message Admin
@@ -677,6 +751,19 @@ class MessageAdmin(admin.ModelAdmin):
         ('Message', {'fields': ('content', 'is_read')}),
         ('Timestamps', {'fields': ('created_at', 'updated_at'), 'classes': ('collapse',)}),
     )
+
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        from django.db.models import Q
+        from bookings.models import Booking, Dispute
+        disputed_booking_ids = set(Booking.objects.filter(is_disputed=True).values_list('id', flat=True)) | set(Dispute.objects.values_list('booking_id', flat=True))
+        pairs = Booking.objects.filter(id__in=disputed_booking_ids).values_list('student_id', 'teacher__user_id')
+        if not pairs:
+            return qs.none()
+        q_filter = Q()
+        for student_id, teacher_user_id in pairs:
+            q_filter |= Q(thread__student_id=student_id, thread__teacher_id=teacher_user_id)
+        return qs.filter(q_filter)
 
     def get_sender(self, obj):
         return obj.sender.get_full_name() or obj.sender.username
@@ -741,11 +828,12 @@ class DisputeAdmin(admin.ModelAdmin):
     list_display = ('id', 'title', 'get_student', 'status_badge', 'created_at')
     list_filter = ('status', 'created_at')
     search_fields = ('title', 'student__username', 'description')
-    readonly_fields = ('created_at', 'resolved_at')
+    readonly_fields = ('created_at', 'resolved_at', 'chat_history_viewer')
     fieldsets = (
         ('Booking', {'fields': ('booking',)}),
         ('Dispute Info', {'fields': ('student', 'title', 'description')}),
         ('Resolution', {'fields': ('status', 'resolution')}),
+        ('Dispute Support', {'fields': ('chat_history_viewer',)}),
         ('Timestamps', {'fields': ('created_at', 'resolved_at'), 'classes': ('collapse',)}),
     )
 
@@ -765,6 +853,53 @@ class DisputeAdmin(admin.ModelAdmin):
             colors.get(obj.status, 'gray'), obj.get_status_display()
         )
     status_badge.short_description = 'Status'
+
+    def chat_history_viewer(self, obj):
+        from chat.models import Thread
+        from django.utils.safestring import mark_safe
+        
+        # Dispute has OneToOne to Booking. Student is obj.booking.student, Teacher is obj.booking.teacher (Teacher profile)
+        # So teacher user is obj.booking.teacher.user
+        thread = Thread.objects.filter(student=obj.booking.student, teacher=obj.booking.teacher.user).first()
+        if not thread:
+            return "No chat history found for this dispute."
+            
+        messages = thread.messages.order_by('created_at')
+        
+        html = '<div style="max-height: 400px; overflow-y: auto; border: 1px solid #ccc; padding: 15px; background: #fafafa; border-radius: 8px; font-family: Arial, sans-serif;">'
+        for msg in messages:
+            is_student = msg.sender == obj.booking.student
+            align = "left" if is_student else "right"
+            bg = "#e3f2fd" if is_student else "#f1f8e9"
+            margin = "margin-right: auto;" if is_student else "margin-left: auto;"
+            sender_name = msg.sender.get_full_name() or msg.sender.username
+            
+            html += f'<div style="text-align: {align}; margin-bottom: 10px;">'
+            html += f'<div style="display: inline-block; padding: 8px 12px; background-color: {bg}; border-radius: 8px; border: 1px solid #ddd; text-align: left; max-width: 70%; {margin}">'
+            html += f'<strong style="font-size: 11px; color: #555;">{sender_name}</strong>'
+            html += f'<span style="font-size: 9px; color: #888; margin-left: 8px;">{msg.created_at.strftime("%Y-%m-%d %H:%M")}</span>'
+            html += f'<p style="margin: 4px 0 0 0; font-size: 13px; color: #333; line-height: 1.4; white-space: pre-wrap;">{msg.content}</p>'
+            html += '</div></div>'
+        html += '</div>'
+        return mark_safe(html)
+    chat_history_viewer.short_description = "Chat History"
+
+
+@admin.register(AuditLog)
+class AuditLogAdmin(admin.ModelAdmin):
+    list_display = ('timestamp', 'admin', 'action', 'target', 'details')
+    list_filter = ('action', 'timestamp')
+    search_fields = ('admin__username', 'action', 'target', 'details')
+    readonly_fields = ('timestamp', 'admin', 'action', 'target', 'details')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 
