@@ -113,9 +113,10 @@ USE_TZ = True
 STATIC_URL = 'static/'
 
 # AWS S3 Storage configuration (enabled if USE_S3=True in .env)
-USE_S3 = os.environ.get('USE_S3', 'False') == 'True'
+USE_S3 = str(os.environ.get('USE_S3', 'False')).strip().lower() in ('true', '1', 'yes')
 
 if USE_S3:
+    print(" [STORAGE] AWS S3 Storage is ACTIVE.")
     STORAGES = {
         "default": {
             "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
@@ -131,6 +132,7 @@ if USE_S3:
     AWS_QUERYSTRING_AUTH = False  # Keep URLs public and clean
     AWS_S3_FILE_OVERWRITE = False # Avoid overwriting files with identical names
 else:
+    print(" [STORAGE] Local File Storage is ACTIVE.")
     MEDIA_URL = 'media/'
     MEDIA_ROOT = BASE_DIR / 'media'
 
