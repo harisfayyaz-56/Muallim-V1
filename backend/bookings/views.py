@@ -654,6 +654,9 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             else:
                 total_earnings += booking.amount * Decimal('0.88')
                 
+        # Unique students count (count of distinct students who have completed bookings with this teacher)
+        unique_students_count = completed_bookings.values('student').distinct().count()
+
         # Upcoming sessions (count of bookings where status in ['approved', 'confirmed', 'pending'])
         upcoming_count = teacher_bookings.filter(status__in=['approved', 'confirmed', 'pending']).count()
         
@@ -673,7 +676,8 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             'rating': rating,
             'total_earnings': float(round(total_earnings, 2)),
             'upcoming_sessions': upcoming_count,
-            'monthly_earnings': float(round(monthly_earnings, 2))
+            'monthly_earnings': float(round(monthly_earnings, 2)),
+            'unique_students': unique_students_count
         })
 
     @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated])

@@ -305,7 +305,8 @@ export interface TeacherMetrics {
   unique_students: number;
   upcoming_sessions: number;
   next_session_date: string | null;
-  avg_rating: number;
+  rating: number | string;
+  lessons_completed: number;
 }
 
 export const getTeacherMetrics = async (token: string): Promise<TeacherMetrics> => {
@@ -315,5 +316,3 @@ export const getTeacherMetrics = async (token: string): Promise<TeacherMetrics> 
   if (!response.ok) throw new Error('Failed to fetch teacher metrics');
   return response.json();
 };
-
-

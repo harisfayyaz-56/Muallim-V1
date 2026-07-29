@@ -25,7 +25,7 @@ export function TeacherDashboard() {
   const [completedSessions, setCompletedSessions] = useState<any[]>([]);
   const [rejectedSessions, setRejectedSessions] = useState<any[]>([]);
   const [earningsThisMonth, setEarningsThisMonth] = useState<string | number>(0);
-  const [studentCount, setStudentCount] = useState(0);
+  const [lessonsCompleted, setLessonsCompleted] = useState(0);
   const [selectedSession, setSelectedSession] = useState<any | null>(null);
   const [reputationScore, setReputationScore] = useState(100);
   const [teacherRating, setTeacherRating] = useState('5.0');
@@ -166,15 +166,15 @@ export function TeacherDashboard() {
       try {
         const metrics = await getTeacherMetrics(token);
         setEarningsThisMonth(metrics.total_earnings);
-        setStudentCount(metrics.unique_students);
+        setLessonsCompleted(metrics.lessons_completed);
         setUpcomingCount(metrics.upcoming_sessions);
-        setTeacherRating(metrics.avg_rating !== undefined ? Number(metrics.avg_rating).toFixed(1) : '5.0');
+        setTeacherRating(metrics.rating !== undefined && metrics.rating !== null ? Number(metrics.rating).toFixed(1) : '5.0');
         setNextSessionSub(metrics.next_session_date ? `Next: ${new Date(metrics.next_session_date).toLocaleDateString('en-AE', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' })}` : 'No upcoming sessions');
       } catch (metricsErr) {
         console.error('Failed to load official teacher metrics:', metricsErr);
         // Fallback to local calculations
         setEarningsThisMonth(totalEarnings);
-        setStudentCount(activeStudents.size);
+        setLessonsCompleted(completed.length);
         setUpcomingCount(upcoming.length);
         setNextSessionSub(upcoming.length > 0 ? `Next: ${upcoming[0].date}` : 'No upcoming sessions');
       }
@@ -421,7 +421,7 @@ export function TeacherDashboard() {
               <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
                 {[
                   { icon: DollarSign, label: 'Earnings', value: typeof earningsThisMonth === 'number' ? `AED ${earningsThisMonth}` : `AED ${Number(earningsThisMonth).toFixed(2)}`, sub: 'All-time earnings', color: '#C8962A' },
-                  { icon: Users, label: 'Active Students', value: String(studentCount), sub: 'Unique students', color: '#0D1B2A' },
+                  { icon: CheckCircle, label: 'Lessons Completed', value: String(lessonsCompleted), sub: 'Completed sessions', color: '#0D1B2A' },
                   { icon: Calendar, label: 'Upcoming Sessions', value: String(upcomingCount), sub: nextSessionSub, color: '#C8962A' },
                   { icon: Star, label: 'Rating', value: teacherRating, sub: 'Based on your sessions', color: '#0D1B2A' },
                   { icon: Shield, label: 'Reputation Score', value: `${reputationScore}%`, sub: 'Keep it high to attract students', color: '#C8962A' },
