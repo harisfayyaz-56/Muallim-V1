@@ -18,6 +18,8 @@ class BookingSerializer(serializers.ModelSerializer):
     is_reviewed = serializers.SerializerMethodField()
     rating = serializers.SerializerMethodField()
 
+    meeting_link = serializers.SerializerMethodField()
+
     class Meta:
         model = Booking
         fields = [
@@ -32,12 +34,27 @@ class BookingSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             'id', 'student', 'status', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
-            'student_name', 'student_avatar', 'meeting_link', 'rejection_reason', 'created_at', 'updated_at',
+            'student_name', 'student_avatar', 'rejection_reason', 'created_at', 'updated_at',
             'payment_status', 'payment_method', 'payment_transaction_id',
             'session_start_tutor', 'session_start_student', 'session_started_at',
             'session_end_tutor', 'session_end_student', 'session_ended_at',
             'extra_amount', 'extra_payment_status', 'cancellation_fee', 'refund_amount', 'payout_status', 'is_reviewed', 'is_disputed', 'no_show_by', 'rating'
         ]
+
+    def get_meeting_link(self, obj):
+        if not obj.meeting_link:
+            return None
+        
+        # Check if 6 hours (21600 seconds) have passed since the scheduled_date
+        from django.utils import timezone
+        now = timezone.now()
+        
+        if obj.scheduled_date:
+            time_diff = now - obj.scheduled_date
+            if time_diff.total_seconds() > 21600:  # 6 hours * 3600 seconds/hour
+                return None
+                
+        return obj.meeting_link
 
     def get_teacher_id_read(self, obj):
         return obj.teacher_id
