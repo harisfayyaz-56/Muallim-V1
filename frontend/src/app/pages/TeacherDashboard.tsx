@@ -4,7 +4,7 @@ import { Calendar, DollarSign, Users, Clock, Star, Settings, ExternalLink, Check
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { getProfile, getTeacherProfile } from '../../api/profile';
-import { getMyAvailability, getMyBookings, approveBooking, rejectBooking, startSession, endSession, cancelBooking, completeBooking, reportStudentNoShow } from '../../api/availability';
+import { getMyAvailability, getMyBookings, approveBooking, rejectBooking, startSession, endSession, cancelBooking, completeBooking, reportStudentNoShow, getTeacherMetrics } from '../../api/availability';
 import defaultAvatar from '@/assets/def_avatar.avif';
 import { DAYS_SHORT, TIME_SLOTS, EMPTY_GRID, countWeeklySlots } from '../utils/availability';
 import { getTimezoneAbbr, formatSlotTime, DEFAULT_TIMEZONE } from '../../utils/preferences';
@@ -24,10 +24,13 @@ export function TeacherDashboard() {
   const [pastSessions, setPastSessions] = useState<any[]>([]);
   const [completedSessions, setCompletedSessions] = useState<any[]>([]);
   const [rejectedSessions, setRejectedSessions] = useState<any[]>([]);
-  const [earningsThisMonth, setEarningsThisMonth] = useState(0);
+  const [earningsThisMonth, setEarningsThisMonth] = useState<string | number>(0);
   const [studentCount, setStudentCount] = useState(0);
   const [selectedSession, setSelectedSession] = useState<any | null>(null);
   const [reputationScore, setReputationScore] = useState(100);
+  const [teacherRating, setTeacherRating] = useState('5.0');
+  const [upcomingCount, setUpcomingCount] = useState(0);
+  const [nextSessionSub, setNextSessionSub] = useState('No upcoming sessions');
 
   const [customDialog, setCustomDialog] = useState<{
     isOpen: boolean;
@@ -158,8 +161,23 @@ export function TeacherDashboard() {
       setPastSessions(past);
       setCompletedSessions(completed);
       setRejectedSessions(rejected);
-      setEarningsThisMonth(totalEarnings);
-      setStudentCount(activeStudents.size);
+
+      // Fetch official metrics from API
+      try {
+        const metrics = await getTeacherMetrics(token);
+        setEarningsThisMonth(metrics.total_earnings);
+        setStudentCount(metrics.unique_students);
+        setUpcomingCount(metrics.upcoming_sessions);
+        setTeacherRating(metrics.avg_rating !== undefined ? Number(metrics.avg_rating).toFixed(1) : '5.0');
+        setNextSessionSub(metrics.next_session_date ? `Next: ${new Date(metrics.next_session_date).toLocaleDateString('en-AE', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' })}` : 'No upcoming sessions');
+      } catch (metricsErr) {
+        console.error('Failed to load official teacher metrics:', metricsErr);
+        // Fallback to local calculations
+        setEarningsThisMonth(totalEarnings);
+        setStudentCount(activeStudents.size);
+        setUpcomingCount(upcoming.length);
+        setNextSessionSub(upcoming.length > 0 ? `Next: ${upcoming[0].date}` : 'No upcoming sessions');
+      }
 
       // Keep selected session data in sync in case status, meeting links, or timestamps change
       setSelectedSession(prev => {
@@ -402,10 +420,10 @@ export function TeacherDashboard() {
               {/* Stats */}
               <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
                 {[
-                  { icon: DollarSign, label: 'Earnings', value: `AED ${earningsThisMonth}`, sub: 'All-time earnings', color: '#C8962A' },
+                  { icon: DollarSign, label: 'Earnings', value: typeof earningsThisMonth === 'number' ? `AED ${earningsThisMonth}` : `AED ${Number(earningsThisMonth).toFixed(2)}`, sub: 'All-time earnings', color: '#C8962A' },
                   { icon: Users, label: 'Active Students', value: String(studentCount), sub: 'Unique students', color: '#0D1B2A' },
-                  { icon: Calendar, label: 'Upcoming Sessions', value: String(upcomingSessions.length), sub: upcomingSessions.length > 0 ? `Next: ${upcomingSessions[0].date}` : 'No upcoming sessions', color: '#C8962A' },
-                  { icon: Star, label: 'Rating', value: '5.0', sub: 'Based on your sessions', color: '#0D1B2A' },
+                  { icon: Calendar, label: 'Upcoming Sessions', value: String(upcomingCount), sub: nextSessionSub, color: '#C8962A' },
+                  { icon: Star, label: 'Rating', value: teacherRating, sub: 'Based on your sessions', color: '#0D1B2A' },
                   { icon: Shield, label: 'Reputation Score', value: `${reputationScore}%`, sub: 'Keep it high to attract students', color: '#C8962A' },
                 ].map(stat => (
                   <div key={stat.label} className="bg-white rounded-2xl p-5 border border-[rgba(13,27,42,0.06)]">

@@ -300,3 +300,20 @@ export const getStudentMetrics = async (token: string): Promise<StudentMetrics> 
   return response.json();
 };
 
+export interface TeacherMetrics {
+  total_earnings: string;
+  unique_students: number;
+  upcoming_sessions: number;
+  next_session_date: string | null;
+  avg_rating: number;
+}
+
+export const getTeacherMetrics = async (token: string): Promise<TeacherMetrics> => {
+  const response = await fetch(`${API_BASE}/bookings/teacher_metrics/`, {
+    headers: authHeaders(token),
+  });
+  if (!response.ok) throw new Error('Failed to fetch teacher metrics');
+  return response.json();
+};
+
+
