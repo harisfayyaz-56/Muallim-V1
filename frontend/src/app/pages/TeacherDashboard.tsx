@@ -1027,6 +1027,8 @@ export function TeacherDashboard() {
                     >
                       Join Google Meet <ExternalLink className="w-4 h-4" />
                     </a>
+                  ) : selectedSession.scheduledDate && !selectedSession.sessionStartedAt && (new Date().getTime() - new Date(selectedSession.scheduledDate).getTime() > 6 * 60 * 60 * 1000) ? (
+                    <p className="text-red-500 text-xs italic font-medium">Link expired.</p>
                   ) : (
                     <p className="text-[#9CA3AF] text-xs italic">Meeting link will be automatically generated upon approval.</p>
                   )}
