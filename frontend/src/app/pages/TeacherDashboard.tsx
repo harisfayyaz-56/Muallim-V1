@@ -120,6 +120,7 @@ export function TeacherDashboard() {
           totalPaid: Number(b.amount),
           meetingLink: b.meeting_link,
           scheduledDate: b.scheduled_date,
+          relaxationHours: Number(b.relaxation_hours || 6),
           paymentStatus: b.payment_status,
           sessionStartTutor: b.session_start_tutor,
           sessionStartStudent: b.session_start_student,
@@ -237,11 +238,27 @@ export function TeacherDashboard() {
     );
   };
 
-  const handleStartSession = async (bookingId: number) => {
+  const handleStartSession = async (session: any) => {
+    const now = new Date();
+    const scheduledTime = new Date(session.scheduledDate);
+    const relaxationHours = session.relaxationHours || 6;
+    const endTime = new Date(scheduledTime.getTime() + relaxationHours * 60 * 60 * 1000);
+    // Allow starting 5 minutes before scheduled start time
+    const startTime = new Date(scheduledTime.getTime() - 5 * 60 * 1000);
+    
+    if (now < startTime) {
+      showAlert('Info', `You cannot start this session yet. Please wait until ${scheduledTime.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}.`);
+      return;
+    }
+    if (now > endTime) {
+      showAlert('Error', 'This session has already ended/expired.');
+      return;
+    }
+
     const token = localStorage.getItem('muallim_access_token');
     if (!token) return;
     try {
-      await startSession(token, bookingId);
+      await startSession(token, session.id);
       await fetchBookings(token, teacherTimezone);
     } catch (err: any) {
       showAlert('Error', err.message || 'Failed to start session.');
@@ -685,7 +702,7 @@ export function TeacherDashboard() {
                                     <span className="text-xs text-emerald-600 font-semibold">Student is waiting to start!</span>
                                   )}
                                   <button
-                                    onClick={() => handleStartSession(Number(session.id))}
+                                    onClick={() => handleStartSession(session)}
                                     className="px-3 py-1.5 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
                                   >
                                     Start Session
@@ -1100,7 +1117,7 @@ export function TeacherDashboard() {
                     {!selectedSession.sessionStartedAt ? (
                       !selectedSession.sessionStartTutor && (
                         <button
-                          onClick={() => handleStartSession(Number(selectedSession.id))}
+                          onClick={() => handleStartSession(selectedSession)}
                           className="px-4 py-2 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded-xl text-xs font-bold transition-colors"
                         >
                           Start Session

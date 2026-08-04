@@ -237,11 +237,9 @@ class BookingWorkflowTests(TestCase):
 
     def test_session_start_end_workflow(self):
         from decimal import Decimal
-        # Create a booking
-        next_monday = datetime.now(self.tz) + timedelta(days=(0 - datetime.now(self.tz).weekday()) % 7)
-        if next_monday.date() == datetime.now(self.tz).date():
-            next_monday += timedelta(days=7)
-        scheduled_date = datetime.combine(next_monday.date(), time(12, 0), tzinfo=self.tz).astimezone(zoneinfo.ZoneInfo('UTC'))
+        # Create a booking (set scheduled_date to now so it passes the timing check)
+        from django.utils import timezone
+        scheduled_date = timezone.now()
 
         booking = Booking.objects.create(
             student=self.student_user,

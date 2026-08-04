@@ -160,6 +160,7 @@ export function StudentDashboard() {
             date: b.scheduled_date,
             time: formatSlotTime(b.scheduled_date, tz),
             duration: b.duration_minutes,
+            relaxationHours: Number(b.relaxation_hours || 6),
             status: b.status === 'rejected' ? 'rejected' : (isActive ? 'upcoming' : (b.status === 'completed' ? 'completed' : b.status)),
             realStatus: b.status,
             tutoringMode: b.tutoring_mode,
@@ -245,11 +246,27 @@ export function StudentDashboard() {
     })();
   }, [triggerReload]);
 
-  const handleStartSession = async (bookingId: number) => {
+  const handleStartSession = async (session: any) => {
+    const now = new Date();
+    const scheduledTime = new Date(session.date);
+    const relaxationHours = session.relaxationHours || 6;
+    const endTime = new Date(scheduledTime.getTime() + relaxationHours * 60 * 60 * 1000);
+    // Allow starting 5 minutes before scheduled start time
+    const startTime = new Date(scheduledTime.getTime() - 5 * 60 * 1000);
+    
+    if (now < startTime) {
+      showAlert('Info', `You cannot start this session yet. Please wait until ${scheduledTime.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}.`);
+      return;
+    }
+    if (now > endTime) {
+      showAlert('Error', 'This session has already ended/expired.');
+      return;
+    }
+
     const token = localStorage.getItem('muallim_access_token');
     if (!token) return;
     try {
-      await startSession(token, bookingId);
+      await startSession(token, session.id);
       setTriggerReload(prev => prev + 1);
     } catch (err: any) {
       showAlert('Error', err.message || 'Failed to start session.');
@@ -558,7 +575,7 @@ export function StudentDashboard() {
                                         <span className="text-xs text-emerald-600 font-semibold">Tutor is waiting to start!</span>
                                       )}
                                       <button
-                                        onClick={() => handleStartSession(Number(session.id))}
+                                        onClick={() => handleStartSession(session)}
                                         className="px-3 py-1.5 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
                                       >
                                         Start Session
