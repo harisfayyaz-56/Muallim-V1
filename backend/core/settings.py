@@ -10,6 +10,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get('SECRET_KEY', 'fallback-secret-key')
 DEBUG = os.environ.get('DEBUG', 'True') == 'True'
 ALLOWED_HOSTS = ['*']
+USE_X_FORWARDED_HOST = True
+
 
 INSTALLED_APPS = [
     'daphne',
@@ -29,6 +31,7 @@ INSTALLED_APPS = [
     'bookings',
     'chat',
     'reviews',
+    'notifications.apps.NotificationsConfig',
 ]
 
 MIDDLEWARE = [
@@ -113,10 +116,9 @@ USE_TZ = True
 STATIC_URL = 'static/'
 
 # AWS S3 Storage configuration (enabled if USE_S3=True in .env)
-USE_S3 = str(os.environ.get('USE_S3', 'False')).strip().lower() in ('true', '1', 'yes')
+USE_S3 = os.environ.get('USE_S3', 'False') == 'True'
 
 if USE_S3:
-    print(" [STORAGE] AWS S3 Storage is ACTIVE.")
     STORAGES = {
         "default": {
             "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
@@ -132,7 +134,6 @@ if USE_S3:
     AWS_QUERYSTRING_AUTH = False  # Keep URLs public and clean
     AWS_S3_FILE_OVERWRITE = False # Avoid overwriting files with identical names
 else:
-    print(" [STORAGE] Local File Storage is ACTIVE.")
     MEDIA_URL = 'media/'
     MEDIA_ROOT = BASE_DIR / 'media'
 
@@ -182,4 +183,11 @@ GOOGLE_CALENDAR_REFRESH_TOKEN = os.environ.get('GOOGLE_CALENDAR_REFRESH_TOKEN', 
 
 # Cancellation and dispute policies
 STUDENT_CANCEL_FEE_PERCENT = 25
-
+
+# Firebase Cloud Messaging Config
+FIREBASE_CREDENTIALS_PATH = os.environ.get('FIREBASE_CREDENTIALS_PATH', os.path.join(BASE_DIR, 'firebase-credentials.json'))
+
+# Session relaxation hours for start session button and meeting link visibility
+SESSION_RELAXATION_HOURS = 6
+
+
