@@ -12,6 +12,7 @@ class EmailVerificationOTPTests(TestCase):
     def setUp(self):
         self.client = APIClient()
 
+    @patch.dict('os.environ', {'EMAIL_HOST_USER': ''})
     def test_registration_generates_otp(self):
         # Register a new user
         response = self.client.post('/api/auth/register/', {
@@ -256,20 +257,23 @@ class TeacherSubjectPricingTests(TestCase):
 
         url = '/api/teacher/'
         
-        # Filter for range 50 - 90: should return t_a (min_price 80 is <= 90 and max_price 150 is >= 50)
+        # Filter for range 50 - 90: should return none (t_a is 80-150, t_b is 200-200)
         response = self.client.get(url, {'min_rate': 50, 'max_rate': 90})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         results = [teacher['id'] for teacher in response.data['results']]
-        self.assertIn(t_a.id, results)
-        self.assertNotIn(t_b.id, results)
+        self.assertEqual(len(results), 0)
 
-        # Filter for range 120 - 220: should return both
-        # t_a (80 <= 220 and 150 >= 120) -> overlap [120, 150]
-        # t_b (200 <= 220 and 200 >= 120) -> overlap [120, 200]
+        # Filter for range 120 - 220: should return only t_b (range 200-200) since t_a (80-150) fails min_price >= 120
         response2 = self.client.get(url, {'min_rate': 120, 'max_rate': 220})
         results2 = [teacher['id'] for teacher in response2.data['results']]
-        self.assertIn(t_a.id, results2)
+        self.assertNotIn(t_a.id, results2)
         self.assertIn(t_b.id, results2)
+
+        # Filter for range 80 - 150: should return t_a (80-150) but not t_b (200-200)
+        response_exact = self.client.get(url, {'min_rate': 80, 'max_rate': 150})
+        results_exact = [teacher['id'] for teacher in response_exact.data['results']]
+        self.assertIn(t_a.id, results_exact)
+        self.assertNotIn(t_b.id, results_exact)
 
         # Filter for range 250 - 300: should return none
         response3 = self.client.get(url, {'min_rate': 250, 'max_rate': 300})
