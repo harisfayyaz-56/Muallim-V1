@@ -131,6 +131,18 @@ class ChatViewSet(viewsets.ViewSet):
         import django.utils.timezone as tz
         thread.updated_at = tz.now()
         thread.save()
+
+        # Send push notification
+        try:
+            from notifications.fcm import send_push_notification
+            send_push_notification(
+                user=recipient,
+                title=f"New message from {request.user.get_full_name() or request.user.username}",
+                body=content,
+                data={"thread_id": str(thread.id)}
+            )
+        except Exception as push_err:
+            print(f"[FCM Notification] Failed to send chat message notification: {push_err}")
         
         # 3. Email Notification to recipient
         try:

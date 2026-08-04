@@ -154,6 +154,18 @@ class ChatConsumer(AsyncWebsocketConsumer):
         thread.updated_at = tz.now()
         thread.save()
 
+        # Send push notification
+        try:
+            from notifications.fcm import send_push_notification
+            send_push_notification(
+                user=recipient,
+                title=f"New message from {sender.get_full_name() or sender.username}",
+                body=content,
+                data={"thread_id": str(thread.id)}
+            )
+        except Exception as push_err:
+            print(f"[FCM Notification] Failed to send chat message notification: {push_err}")
+
         # Send email notification
         try:
             sender_name = sender.get_full_name() or sender.username
