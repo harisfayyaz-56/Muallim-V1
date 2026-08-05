@@ -6,7 +6,7 @@ import { Footer } from '../components/Footer';
 import { getProfile } from '../../api/profile';
 import { getMyBookings, startSession, endSession, payExtraFee, cancelBooking, reportTeacherNoShow, getStudentMetrics } from '../../api/availability';
 import { getThreads } from '../../api/chat';
-import { submitReview } from '../../api/reviews';
+import { submitReview, updateReview } from '../../api/reviews';
 import defaultAvatar from '@/assets/def_avatar.avif';
 import { formatSlotTime, DEFAULT_TIMEZONE } from '../../utils/preferences';
 
@@ -178,6 +178,7 @@ export function StudentDashboard() {
             extraPaymentStatus: b.extra_payment_status,
             isReviewed: b.is_reviewed,
             rating: b.rating,
+            reviewDetails: b.review_details,
             rejectionReason: b.rejection_reason,
             description: b.description,
             notes: b.notes,
@@ -356,12 +357,21 @@ export function StudentDashboard() {
 
   const handleOpenReview = (session: any) => {
     setReviewingSession(session);
-    setReviewRating(5);
-    setReviewTitle('');
-    setReviewComment('');
-    setReviewQuality(5);
-    setReviewCommunication(5);
-    setReviewPunctuality(5);
+    if (session.reviewDetails) {
+      setReviewRating(session.reviewDetails.rating || 5);
+      setReviewTitle(session.reviewDetails.title || '');
+      setReviewComment(session.reviewDetails.comment || '');
+      setReviewQuality(session.reviewDetails.teaching_quality || 5);
+      setReviewCommunication(session.reviewDetails.communication || 5);
+      setReviewPunctuality(session.reviewDetails.punctuality || 5);
+    } else {
+      setReviewRating(5);
+      setReviewTitle('');
+      setReviewComment('');
+      setReviewQuality(5);
+      setReviewCommunication(5);
+      setReviewPunctuality(5);
+    }
     setIsSubmittingReview(false);
     setReviewError('');
   };
@@ -380,7 +390,7 @@ export function StudentDashboard() {
       return;
     }
     try {
-      await submitReview(token, {
+      const payload = {
         booking: Number(reviewingSession.id),
         rating: reviewRating,
         title: reviewComment.substring(0, 100).trim() || 'Session Review',
@@ -388,10 +398,17 @@ export function StudentDashboard() {
         teaching_quality: reviewQuality,
         communication: reviewCommunication,
         punctuality: reviewPunctuality,
-      });
+      };
+
+      if (reviewingSession.reviewDetails) {
+        await updateReview(token, reviewingSession.reviewDetails.id, payload);
+      } else {
+        await submitReview(token, payload);
+      }
+      
       setTriggerReload(prev => prev + 1);
       setReviewingSession(null);
-      showAlert('Success', 'Review submitted successfully!');
+      showAlert('Success', reviewingSession.reviewDetails ? 'Review updated successfully!' : 'Review submitted successfully!');
     } catch (err: any) {
       setReviewError(err.message || 'Failed to submit review.');
     } finally {
@@ -651,9 +668,18 @@ export function StudentDashboard() {
                             {session.realStatus === 'completed' && (
                               <div className="mt-3 flex items-center gap-2">
                                 {session.isReviewed ? (
-                                  <span className="text-xs text-[#9CA3AF] italic flex items-center gap-1">
-                                    <Star className="w-3.5 h-3.5 fill-[#C8962A] text-[#C8962A]" /> Rated {session.rating ? `${session.rating}/5` : 'N/A'}
-                                  </span>
+                                  session.reviewDetails?.created_at && (new Date().getTime() - new Date(session.reviewDetails.created_at).getTime()) / (1000 * 60 * 60) <= 48 ? (
+                                    <button
+                                      onClick={() => handleOpenReview(session)}
+                                      className="px-3 py-1.5 bg-[#F8F6F1] hover:bg-[#E5E0D8] text-[#0D1B2A] rounded-lg text-xs font-semibold shadow-sm transition-colors flex items-center gap-1 border border-[rgba(13,27,42,0.08)]"
+                                    >
+                                      <Star className="w-3.5 h-3.5 fill-[#C8962A] text-[#C8962A]" /> Edit Review ({session.rating ? `${session.rating}/5` : 'N/A'})
+                                    </button>
+                                  ) : (
+                                    <span className="text-xs text-[#9CA3AF] italic flex items-center gap-1">
+                                      <Star className="w-3.5 h-3.5 fill-[#C8962A] text-[#C8962A]" /> Rated {session.rating ? `${session.rating}/5` : 'N/A'}
+                                    </span>
+                                  )
                                 ) : (
                                   <button
                                     onClick={() => handleOpenReview(session)}
