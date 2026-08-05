@@ -1218,6 +1218,89 @@ class AdminAuditLogTests(TestCase):
         self.assertIn('Insufficient qualifications', log_reject.details)
 
 
+class BookingPaginationTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import User
+        from users.models import Teacher, UserProfile
+        from bookings.models import Booking
+        from rest_framework.test import APIClient
+        
+        self.client = APIClient()
+        self.student_user = User.objects.create_user(username='student_pag', email='student@pag.com', password='password123')
+        UserProfile.objects.create(user=self.student_user, user_type='student')
+        
+        self.teacher_user = User.objects.create_user(username='teacher_pag', email='teacher@pag.com', password='password123')
+        UserProfile.objects.create(user=self.teacher_user, user_type='teacher')
+        self.teacher = Teacher.objects.create(user=self.teacher_user, hourly_rate=30.00, bio='Bio')
+        
+        # Create 7 completed bookings
+        self.tz = timezone.get_current_timezone()
+        for i in range(7):
+            Booking.objects.create(
+                student=self.student_user,
+                teacher=self.teacher,
+                subject=f'Math Session {i}',
+                scheduled_date=timezone.now() - timedelta(days=i+1),
+                duration_minutes=60,
+                amount=60.00,
+                status='completed'
+            )
+        
+        # Create 2 upcoming bookings
+        for i in range(2):
+            Booking.objects.create(
+                student=self.student_user,
+                teacher=self.teacher,
+                subject=f'Upcoming Session {i}',
+                scheduled_date=timezone.now() + timedelta(days=i+1),
+                duration_minutes=60,
+                amount=60.00,
+                status='approved'
+            )
+
+    def test_bookings_pagination_limit(self):
+        self.client.force_authenticate(user=self.student_user)
+        response = self.client.get('/api/bookings/?role=student')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        # Should return paginated response
+        self.assertIn('count', response.data)
+        self.assertIn('results', response.data)
+        self.assertEqual(response.data['count'], 9) # 7 completed + 2 upcoming
+        self.assertEqual(len(response.data['results']), 5) # 5 per page
+
+    def test_bookings_tab_upcoming_filter(self):
+        self.client.force_authenticate(user=self.student_user)
+        response = self.client.get('/api/bookings/?role=student&tab=upcoming')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['count'], 2) # only 2 upcoming sessions
+        self.assertEqual(len(response.data['results']), 2)
+
+    def test_bookings_tab_completed_filter(self):
+        self.client.force_authenticate(user=self.student_user)
+        response = self.client.get('/api/bookings/?role=student&tab=completed')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['count'], 7)
+        self.assertEqual(len(response.data['results']), 5) # page 1 has 5 completed
+        
+        # Page 2
+        response_page2 = self.client.get('/api/bookings/?role=student&tab=completed&page=2')
+        self.assertEqual(response_page2.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response_page2.data['results']), 2) # remaining 2 completed
+
+    def test_bookings_status_upcoming_admin_filter(self):
+        # Admin can search/filter all bookings by status
+        admin_user = User.objects.create_superuser(username='admin_pag', email='admin@pag.com', password='password123')
+        self.client.force_authenticate(user=admin_user)
+        
+        response = self.client.get('/api/bookings/?status=upcoming')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['count'], 2)
+
+        response_completed = self.client.get('/api/bookings/?status=completed')
+        self.assertEqual(response_completed.status_code, status.HTTP_200_OK)
+        self.assertEqual(response_completed.data['count'], 7)
+
+
 
 
 

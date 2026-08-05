@@ -8,36 +8,90 @@ from rest_framework import viewsets as rf_viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-
+from rest_framework.pagination import PageNumberPagination
 from .models import Booking, Payment, Dispute
 from users.models import Teacher
 from .serializers import BookingSerializer
 from users.permissions import IsEmailVerified, IsNotSuspended
+
+class BookingPagination(PageNumberPagination):
+    page_size = 5
+    page_size_query_param = 'page_size'
+    max_page_size = 100
 
 class BookingViewSet(rf_viewsets.ModelViewSet):
     """ViewSet for bookings. Creation blocked for unverified or suspended users."""
     serializer_class = BookingSerializer
     queryset = Booking.objects.all()
     permission_classes = [IsAuthenticated]
+    pagination_class = BookingPagination
 
     def get_queryset(self):
         user = self.request.user
         qs = Booking.objects.select_related('teacher__user', 'student')
         if user.is_staff or user.is_superuser:
-            return qs
-        
-        role = self.request.query_params.get('role')
-        if role == 'student':
-            return qs.filter(student=user)
-        elif role == 'teacher':
-            if hasattr(user, 'teacher_profile'):
-                return qs.filter(teacher__user=user)
-            return qs.none()
+            pass
+        else:
+            role = self.request.query_params.get('role')
+            if role == 'student':
+                qs = qs.filter(student=user)
+            elif role == 'teacher':
+                if hasattr(user, 'teacher_profile'):
+                    qs = qs.filter(teacher__user=user)
+                else:
+                    qs = qs.none()
+            else:
+                if hasattr(user, 'teacher_profile'):
+                    from django.db.models import Q
+                    qs = qs.filter(Q(teacher__user=user) | Q(student=user))
+                else:
+                    qs = qs.filter(student=user)
 
-        if hasattr(user, 'teacher_profile'):
-            from django.db.models import Q
-            return qs.filter(Q(teacher__user=user) | Q(student=user))
-        return qs.filter(student=user)
+        # Apply status filtering (Admin)
+        status_param = self.request.query_params.get('status')
+        if status_param and status_param != 'all':
+            if status_param == 'upcoming':
+                qs = qs.filter(status__in=['pending', 'approved', 'confirmed'])
+            else:
+                qs = qs.filter(status=status_param)
+
+        # Apply tab filtering (Student/Teacher Dashboards)
+        tab = self.request.query_params.get('tab')
+        if tab:
+            now = timezone.now()
+            from datetime import timedelta
+            
+            # Evaluate current queryset in memory to filter by timedelta
+            all_bookings = list(qs)
+            filtered_ids = []
+            
+            for b in all_bookings:
+                session_end = b.scheduled_date + timedelta(minutes=b.duration_minutes)
+                has_passed = session_end < now
+                
+                is_confirmed_or_pending = b.status in ['confirmed', 'pending', 'approved']
+                is_active = is_confirmed_or_pending and not has_passed
+                
+                if tab == 'upcoming' and is_active:
+                    filtered_ids.append(b.id)
+                elif tab == 'completed' and b.status == 'completed':
+                    filtered_ids.append(b.id)
+                elif tab == 'rejected' and b.status == 'rejected':
+                    filtered_ids.append(b.id)
+                elif tab == 'past':
+                    if b.status == 'cancelled' or (is_confirmed_or_pending and has_passed):
+                        filtered_ids.append(b.id)
+            
+            qs = qs.filter(id__in=filtered_ids)
+            if tab == 'upcoming':
+                qs = qs.order_by('scheduled_date')
+            else:
+                qs = qs.order_by('-scheduled_date')
+        else:
+            # Default ordering
+            qs = qs.order_by('-scheduled_date')
+
+        return qs
 
     def get_permissions(self):
         perms = super().get_permissions()
