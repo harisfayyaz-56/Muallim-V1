@@ -158,3 +158,35 @@ class ReviewFlowTests(TestCase):
         response = self.client.post('/api/reviews/', data, format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('Only the student who booked this session can write a review', str(response.data))
+
+    def test_edit_review_48h_limit(self):
+        # Create review
+        self.booking.status = 'completed'
+        self.booking.save()
+        
+        from reviews.models import Review
+        review = Review.objects.create(
+            booking=self.booking,
+            student=self.student_user,
+            teacher=self.teacher,
+            rating=5,
+            title='Great',
+            comment='Awesome'
+        )
+        
+        self.client.force_authenticate(user=self.student_user)
+        
+        # Test editing within 48 hours
+        data = {'comment': 'Updated within 48h'}
+        response = self.client.patch(f'/api/reviews/{review.id}/', data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Fast forward time to older than 48 hours
+        review.created_at = datetime.now(self.tz) - timedelta(hours=49)
+        review.save()
+        
+        # Test editing after 48 hours
+        data = {'comment': 'Updated after 48h'}
+        response = self.client.patch(f'/api/reviews/{review.id}/', data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('edited after 48 hours', str(response.data))
