@@ -36,6 +36,9 @@ export default function App() {
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/dashboard" element={<StudentDashboard />} />
             <Route path="/teacher-dashboard" element={<TeacherDashboard />} />
+            <Route path="/teacher_dashboard" element={<TeacherDashboard />} />
+            <Route path="/teacher dashboard" element={<TeacherDashboard />} />
+            <Route path="/teacher%20dashboard" element={<TeacherDashboard />} />
             <Route path="/admin-dashboard" element={<AdminPanel />} />
             <Route path="/admin" element={<AdminPanel />} />
             <Route path="/settings" element={<ProfileSettings />} />
