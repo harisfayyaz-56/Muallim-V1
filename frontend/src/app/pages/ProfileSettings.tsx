@@ -6,6 +6,7 @@ import { Footer } from '../components/Footer';
 import { AvatarUploader } from '../components/AvatarUploader';
 import { AvatarDisplay } from '../components/AvatarDisplay';
 import { getProfile, changePassword, setPassword, updateProfile, deleteAccount } from '../../api/profile';
+import { validatePasswordStrength } from '../../utils/validation';
 import defaultAvatar from '@/assets/def_avatar.avif';
 
 const TIMEZONES = [
@@ -392,16 +393,17 @@ export function ProfileSettings() {
                         onClick={async () => {
                           setPasswordError('');
                           setPasswordSuccess('');
-                          if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-                            setPasswordError('Passwords do not match');
-                            return;
-                          }
                           if (!passwordForm.newPassword) {
                             setPasswordError('Please enter a password');
                             return;
                           }
-                          if (passwordForm.newPassword.length < 8) {
-                            setPasswordError('Password must be at least 8 characters long');
+                          const passwordErr = validatePasswordStrength(passwordForm.newPassword);
+                          if (passwordErr) {
+                            setPasswordError(passwordErr);
+                            return;
+                          }
+                          if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+                            setPasswordError('Passwords do not match');
                             return;
                           }
                           try {

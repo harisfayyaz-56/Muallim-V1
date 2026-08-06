@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router';
 import { BookOpen, Eye, EyeOff } from 'lucide-react';
 import * as authAPI from '../../api/auth';
+import { validatePasswordStrength } from '../../utils/validation';
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
@@ -20,8 +21,9 @@ export function ResetPasswordPage() {
     e.preventDefault();
     setError('');
 
-    if (newPassword.length < 8) {
-      setError('Password must be at least 8 characters long');
+    const passwordErr = validatePasswordStrength(newPassword);
+    if (passwordErr) {
+      setError(passwordErr);
       return;
     }
 
