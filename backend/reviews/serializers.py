@@ -1,3 +1,5 @@
+from django.utils import timezone
+from datetime import timedelta
 from rest_framework import serializers
 from reviews.models import Review
 from bookings.models import Booking
@@ -27,7 +29,6 @@ class ReviewSerializer(serializers.ModelSerializer):
         return None
 
     def validate(self, attrs):
-        booking = attrs.get('booking')
         request = self.context.get('request')
         
         if not request or not request.user:
@@ -35,16 +36,36 @@ class ReviewSerializer(serializers.ModelSerializer):
             
         user = request.user
         
-        if booking.student != user:
-            raise serializers.ValidationError("Only the student who booked this session can write a review.")
+        if self.instance:
+            # Update validation
+            time_elapsed = timezone.now() - self.instance.created_at
+            if time_elapsed > timedelta(hours=48):
+                raise serializers.ValidationError("Reviews cannot be edited after 48 hours.")
             
-        if booking.status != 'completed':
-            raise serializers.ValidationError("You can only review completed sessions.")
+            if 'booking' in attrs and attrs['booking'] != self.instance.booking:
+                raise serializers.ValidationError({"booking": "Cannot change the booking associated with a review."})
+                
+            if self.instance.student != user:
+                raise serializers.ValidationError("Only the author can edit this review.")
+                
+            return attrs
             
-        if hasattr(booking, 'review'):
-            raise serializers.ValidationError("You have already reviewed this session.")
-            
-        return attrs
+        else:
+            # Create validation
+            booking = attrs.get('booking')
+            if not booking:
+                raise serializers.ValidationError({"booking": "This field is required."})
+                
+            if booking.student != user:
+                raise serializers.ValidationError("Only the student who booked this session can write a review.")
+                
+            if booking.status != 'completed':
+                raise serializers.ValidationError("You can only review completed sessions.")
+                
+            if hasattr(booking, 'review'):
+                raise serializers.ValidationError("You have already reviewed this session.")
+                
+            return attrs
 
     def create(self, validated_data):
         booking = validated_data.get('booking')

@@ -29,6 +29,20 @@ export const submitReview = async (token: string, data: ReviewPayload): Promise<
   return response.json();
 };
 
+export const updateReview = async (token: string, reviewId: number, data: Partial<ReviewPayload>): Promise<any> => {
+  const response = await fetch(`${API_BASE}/reviews/${reviewId}/`, {
+    method: 'PATCH',
+    headers: authHeaders(token),
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    const msg = err.detail || Object.values(err)[0]?.[0] || 'Failed to update review';
+    throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
+  }
+  return response.json();
+};
+
 export interface PaginatedReviews {
   count: number;
   next: string | null;

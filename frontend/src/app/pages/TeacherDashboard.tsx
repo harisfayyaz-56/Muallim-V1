@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Calendar, DollarSign, Users, Clock, Star, Settings, ExternalLink, CheckCircle, AlertCircle, TrendingUp, ArrowRight, XCircle, X, Shield } from 'lucide-react';
+import { Calendar, DollarSign, Users, Clock, Star, Settings, ExternalLink, CheckCircle, AlertCircle, ArrowRight, XCircle, X, Shield } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { getProfile, getTeacherProfile } from '../../api/profile';
@@ -20,10 +20,10 @@ export function TeacherDashboard() {
   const [profileStatus, setProfileStatus] = useState<'approved' | 'pending' | 'rejected'>('pending');
   const [availabilityGrid, setAvailabilityGrid] = useState<Record<string, string[]>>({ ...EMPTY_GRID });
   const [teacherTimezone, setTeacherTimezone] = useState(DEFAULT_TIMEZONE);
-  const [upcomingSessions, setUpcomingSessions] = useState<any[]>([]);
-  const [pastSessions, setPastSessions] = useState<any[]>([]);
-  const [completedSessions, setCompletedSessions] = useState<any[]>([]);
-  const [rejectedSessions, setRejectedSessions] = useState<any[]>([]);
+  const [currentBookings, setCurrentBookings] = useState<any[]>([]);
+  const [bookingsPage, setBookingsPage] = useState(1);
+  const [totalBookingsCount, setTotalBookingsCount] = useState(0);
+  const [allBookingsForCalendar, setAllBookingsForCalendar] = useState<any[]>([]);
   const [earningsThisMonth, setEarningsThisMonth] = useState<string | number>(0);
   const [lessonsCompleted, setLessonsCompleted] = useState(0);
   const [selectedSession, setSelectedSession] = useState<any | null>(null);
@@ -31,6 +31,7 @@ export function TeacherDashboard() {
   const [teacherRating, setTeacherRating] = useState('5.0');
   const [upcomingCount, setUpcomingCount] = useState(0);
   const [nextSessionSub, setNextSessionSub] = useState('No upcoming sessions');
+  const [triggerReload, setTriggerReload] = useState(0);
 
   const [customDialog, setCustomDialog] = useState<{
     isOpen: boolean;
@@ -85,16 +86,11 @@ export function TeacherDashboard() {
 
   const fetchBookings = async (token: string, tz: string) => {
     try {
-      const bookings = await getMyBookings(token, 'teacher');
-      const upcoming: any[] = [];
-      const past: any[] = [];
-      const completed: any[] = [];
-      const rejected: any[] = [];
-      let totalEarnings = 0;
-      const activeStudents = new Set<string>();
+      const res = await getMyBookings(token, 'teacher', bookingsPage, sessionSubTab);
+      setTotalBookingsCount(res.count);
 
       const now = new Date();
-      bookings.forEach((b: any) => {
+      const mapped = res.results.map((b: any) => {
         const sessionStart = new Date(b.scheduled_date);
         const sessionEnd = new Date(sessionStart.getTime() + b.duration_minutes * 60 * 1000);
         const hasPassed = sessionEnd.getTime() < now.getTime();
@@ -120,6 +116,7 @@ export function TeacherDashboard() {
           totalPaid: Number(b.amount),
           meetingLink: b.meeting_link,
           scheduledDate: b.scheduled_date,
+          relaxationHours: Number(b.relaxation_hours || 6),
           paymentStatus: b.payment_status,
           sessionStartTutor: b.session_start_tutor,
           sessionStartStudent: b.session_start_student,
@@ -136,31 +133,19 @@ export function TeacherDashboard() {
           rating: b.rating,
         };
 
-        if (b.status === 'rejected') {
-          rejected.push(session);
-        } else if (isActive) {
-          upcoming.push(session);
-        } else if (b.status === 'completed') {
+        if (b.status === 'completed') {
           session.status = 'completed';
-          completed.push(session);
-          totalEarnings += Number(b.amount);
-          activeStudents.add(b.student_name);
+        } else if (b.status === 'rejected') {
+          session.status = 'rejected';
+        } else if (isActive) {
+          session.status = 'upcoming';
         } else {
           session.status = b.status === 'cancelled' ? 'cancelled' : 'passed';
-          past.push(session);
         }
+        return session;
       });
 
-      // Sort bookings: upcoming in ascending order (nearest first), past/completed/rejected in descending order (recent first)
-      upcoming.sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime());
-      past.sort((a, b) => new Date(b.scheduledDate).getTime() - new Date(a.scheduledDate).getTime());
-      completed.sort((a, b) => new Date(b.scheduledDate).getTime() - new Date(a.scheduledDate).getTime());
-      rejected.sort((a, b) => new Date(b.scheduledDate).getTime() - new Date(a.scheduledDate).getTime());
-
-      setUpcomingSessions(upcoming);
-      setPastSessions(past);
-      setCompletedSessions(completed);
-      setRejectedSessions(rejected);
+      setCurrentBookings(mapped);
 
       // Fetch official metrics from API
       try {
@@ -172,18 +157,12 @@ export function TeacherDashboard() {
         setNextSessionSub(metrics.next_session_date ? `Next: ${new Date(metrics.next_session_date).toLocaleDateString('en-AE', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' })}` : 'No upcoming sessions');
       } catch (metricsErr) {
         console.error('Failed to load official teacher metrics:', metricsErr);
-        // Fallback to local calculations
-        setEarningsThisMonth(totalEarnings);
-        setLessonsCompleted(completed.length);
-        setUpcomingCount(upcoming.length);
-        setNextSessionSub(upcoming.length > 0 ? `Next: ${upcoming[0].date}` : 'No upcoming sessions');
       }
 
-      // Keep selected session data in sync in case status, meeting links, or timestamps change
+      // Keep selected session data in sync
       setSelectedSession(prev => {
         if (!prev) return null;
-        const allSessions = [...upcoming, ...past, ...completed, ...rejected];
-        return allSessions.find(s => s.id === prev.id) || null;
+        return mapped.find(s => s.id === prev.id) || null;
       });
     } catch (err) {
       console.error('TeacherDashboard failed to load bookings:', err);
@@ -237,11 +216,27 @@ export function TeacherDashboard() {
     );
   };
 
-  const handleStartSession = async (bookingId: number) => {
+  const handleStartSession = async (session: any) => {
+    const now = new Date();
+    const scheduledTime = new Date(session.scheduledDate);
+    const relaxationHours = session.relaxationHours || 6;
+    const endTime = new Date(scheduledTime.getTime() + relaxationHours * 60 * 60 * 1000);
+    // Allow starting 5 minutes before scheduled start time
+    const startTime = new Date(scheduledTime.getTime() - 5 * 60 * 1000);
+    
+    if (now < startTime) {
+      showAlert('Info', `You cannot start this session yet. Please wait until ${scheduledTime.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}.`);
+      return;
+    }
+    if (now > endTime) {
+      showAlert('Error', 'This session has already ended/expired.');
+      return;
+    }
+
     const token = localStorage.getItem('muallim_access_token');
     if (!token) return;
     try {
-      await startSession(token, bookingId);
+      await startSession(token, session.id);
       await fetchBookings(token, teacherTimezone);
     } catch (err: any) {
       showAlert('Error', err.message || 'Failed to start session.');
@@ -338,21 +333,115 @@ export function TeacherDashboard() {
       } catch {
         // No availability set yet
       }
-
-      await fetchBookings(token, tz);
     })();
-  }, []);
+  }, [triggerReload]);
 
-  const earningsData = [
-    { month: 'Sep', amount: 2400 },
-    { month: 'Oct', amount: 3100 },
-    { month: 'Nov', amount: 2800 },
-    { month: 'Dec', amount: 3600 },
-    { month: 'Jan', amount: 1800 },
-  ];
-  const maxEarnings = Math.max(...earningsData.map(d => d.amount));
+  // Reset page when sub-tab changes
+  useEffect(() => {
+    setBookingsPage(1);
+  }, [sessionSubTab]);
 
-  const filteredSessions = sessionSubTab === 'upcoming' ? upcomingSessions : sessionSubTab === 'completed' ? completedSessions : sessionSubTab === 'past' ? pastSessions : rejectedSessions;
+  // Load paginated bookings
+  useEffect(() => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token || !teacherTimezone) return;
+    fetchBookings(token, teacherTimezone);
+  }, [bookingsPage, sessionSubTab, triggerReload, teacherTimezone]);
+
+  // Load all bookings for calendar grid
+  useEffect(() => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    (async () => {
+      try {
+        const response = await getMyBookings(token, 'teacher', 1, undefined, undefined);
+        // Wait, getMyBookings with page=1 fetches paginated. To get all bookings for calendar, we should pass a larger page size or fetch them.
+        // Let's call the endpoint directly with a large page_size.
+        const res = await fetch(`/api/bookings/?role=teacher&page_size=100`, {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setAllBookingsForCalendar(data.results || []);
+        }
+      } catch (err) {
+        console.error('Failed to load bookings for calendar:', err);
+      }
+    })();
+  }, [triggerReload]);
+
+
+  const filteredSessions = currentBookings;
+
+  const upcomingSessions = allBookingsForCalendar
+    .filter((b: any) => {
+      const isConfirmedOrPending = ['confirmed', 'pending', 'approved'].includes(b.status);
+      const sessionStart = new Date(b.scheduled_date);
+      const sessionEnd = new Date(sessionStart.getTime() + b.duration_minutes * 60 * 1000);
+      const hasPassed = sessionEnd.getTime() < new Date().getTime();
+      return isConfirmedOrPending && !hasPassed;
+    })
+    .map((b: any) => {
+      const tz = teacherTimezone || DEFAULT_TIMEZONE;
+      const d = new Date(b.scheduled_date);
+      return {
+        id: b.id,
+        subject: b.subject,
+        date: d.toLocaleDateString('en-AE', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' }),
+        time: d.toLocaleTimeString('en-AE', { timeZone: tz, hour: '2-digit', minute: '2-digit' }),
+        studentName: b.student_name,
+        studentAvatar: b.student_avatar,
+        status: 'upcoming',
+        realStatus: b.status,
+        scheduledDate: b.scheduled_date,
+        meetingLink: b.meeting_link,
+        durationMinutes: b.duration_minutes,
+        tutoringMode: b.tutoring_mode,
+      };
+    })
+    .sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime());
+
+  // --- Weekly Agenda ---
+  const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const WEEK_DAYS_FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+  // Build a map of day -> sessions for the current week (uses upcomingSessions defined above)
+  const weeklyAgendaData = (() => {
+    const now = new Date();
+    const dayOfWeek = now.getDay(); // 0=Sun, 1=Mon ...
+    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const weekStart = new Date(now);
+    weekStart.setHours(0, 0, 0, 0);
+    weekStart.setDate(now.getDate() + diffToMon);
+    const weekEnd = new Date(weekStart);
+    weekEnd.setDate(weekStart.getDate() + 7);
+
+    const byDay: Record<string, { time: string; subject: string; studentName: string; status: string }[]> = {};
+    WEEK_DAYS.forEach(d => { byDay[d] = []; });
+
+    upcomingSessions.forEach((s: any) => {
+      const sDate = new Date(s.scheduledDate);
+      if (sDate >= weekStart && sDate < weekEnd) {
+        const tz = teacherTimezone || DEFAULT_TIMEZONE;
+        const shortDay = sDate.toLocaleDateString('en-US', { timeZone: tz, weekday: 'short' });
+        if (byDay[shortDay]) {
+          byDay[shortDay].push({
+            time: sDate.toLocaleTimeString('en-AE', { timeZone: tz, hour: '2-digit', minute: '2-digit' }),
+            subject: s.subject,
+            studentName: s.studentName,
+            status: s.realStatus,
+          });
+        }
+      }
+    });
+    return byDay;
+  })();
+
+  const [agendaExpanded, setAgendaExpanded] = useState(false);
+  const visibleWeekDays = agendaExpanded ? WEEK_DAYS : WEEK_DAYS.slice(0, 4);
+
 
   return (
     <div className="min-h-screen bg-[#F8F6F1]">
@@ -442,30 +531,84 @@ export function TeacherDashboard() {
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                {/* Earnings Chart */}
-                <div className="lg:col-span-2 bg-white rounded-2xl border border-[rgba(13,27,42,0.06)] p-6">
-                  <div className="flex items-center justify-between mb-6">
-                    <h3 style={{ fontFamily: 'Fraunces, serif', fontWeight: 600, fontSize: '1rem', color: '#0D1B2A' }}>
-                      Monthly Earnings
-                    </h3>
-                    <div className="flex items-center gap-1 text-emerald-600 text-xs">
-                      <TrendingUp className="w-3.5 h-3.5" /> AED 13,700 total
-                    </div>
-                  </div>
-                  <div className="flex items-end gap-4 h-36">
-                    {earningsData.map(d => (
-                      <div key={d.month} className="flex-1 flex flex-col items-center gap-2">
-                        <div className="text-[#9CA3AF] text-xs">AED {(d.amount / 1000).toFixed(1)}k</div>
-                        <div
-                          className="w-full rounded-t-lg transition-all"
-                          style={{
-                            height: `${(d.amount / maxEarnings) * 80}%`,
-                            background: d.month === 'Jan' ? '#C8962A' : '#E5E0D8',
-                          }}
-                        />
-                        <div className="text-[#9CA3AF] text-xs">{d.month}</div>
+                {/* Weekly Agenda */}
+                <div className="lg:col-span-2 bg-white rounded-2xl border border-[rgba(13,27,42,0.06)] overflow-hidden">
+                  <div className="px-6 pt-5 pb-4 flex items-center justify-between border-b border-[rgba(13,27,42,0.06)]">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: '#0D1B2A10' }}>
+                        <Calendar className="w-4 h-4 text-[#0D1B2A]" />
                       </div>
-                    ))}
+                      <div>
+                        <h3 style={{ fontFamily: 'Fraunces, serif', fontWeight: 600, fontSize: '1rem', color: '#0D1B2A' }}>Weekly Agenda</h3>
+                        <p className="text-xs text-[#9CA3AF] -mt-0.5">This Week</p>
+                      </div>
+                    </div>
+                    <span className="text-xs text-[#0D1B2A] border border-[rgba(13,27,42,0.12)] rounded-lg px-3 py-1.5 font-semibold">
+                      {upcomingSessions.filter((s: any) => {
+                        const sDate = new Date(s.scheduledDate);
+                        const now = new Date();
+                        const dayOfWeek = now.getDay();
+                        const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+                        const weekStart = new Date(now); weekStart.setHours(0,0,0,0); weekStart.setDate(now.getDate() + diffToMon);
+                        const weekEnd = new Date(weekStart); weekEnd.setDate(weekStart.getDate() + 7);
+                        return sDate >= weekStart && sDate < weekEnd;
+                      }).length} sessions this week
+                    </span>
+                  </div>
+
+                  <div className="divide-y divide-[rgba(13,27,42,0.05)]">
+                    {visibleWeekDays.map((day, i) => {
+                      const sessions = weeklyAgendaData[day] || [];
+                      const hasClasses = sessions.length > 0;
+                      return (
+                        <div key={day} className={`px-6 py-4 flex gap-5 items-start transition-colors ${hasClasses ? 'hover:bg-[#F8F6F1]/70' : 'opacity-60'}`}>
+                          {/* Day label */}
+                          <div className="w-28 flex-shrink-0">
+                            <p className="text-sm text-[#0D1B2A]" style={{ fontWeight: 700 }}>{WEEK_DAYS_FULL[i]}</p>
+                            {hasClasses ? (
+                              <p className="text-[11px] mt-0.5" style={{ color: '#C8962A', fontWeight: 600 }}>
+                                {sessions.length} Session{sessions.length > 1 ? 's' : ''}
+                              </p>
+                            ) : (
+                              <p className="text-[11px] text-[#9CA3AF] mt-0.5">No Sessions</p>
+                            )}
+                          </div>
+
+                          {/* Sessions list */}
+                          <div className="flex-1 space-y-1.5">
+                            {hasClasses ? sessions.map((s, idx) => (
+                              <div key={idx} className="flex items-center gap-3">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
+                                <span className="text-xs text-[#6B7280] font-mono w-12 flex-shrink-0">{s.time}</span>
+                                <span className="text-sm text-[#0D1B2A]" style={{ fontWeight: 500 }}>{s.subject}</span>
+                                {s.status === 'pending' && (
+                                  <span className="px-1.5 py-0.5 rounded-full text-[9px] bg-amber-100 text-amber-800 font-bold tracking-wide animate-pulse">PENDING</span>
+                                )}
+                              </div>
+                            )) : (
+                              <div className="flex items-center gap-2">
+                                <span className="w-6 h-px bg-[#E5E7EB]" />
+                                <span className="text-xs text-[#D1D5DB]">—</span>
+                              </div>
+                            )}
+                          </div>
+
+                          <ArrowRight className="w-4 h-4 text-[#D1D5DB] flex-shrink-0 self-center" />
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* View Full Week toggle */}
+                  <div className="px-6 py-3 border-t border-[rgba(13,27,42,0.06)]">
+                    <button
+                      onClick={() => setAgendaExpanded(!agendaExpanded)}
+                      className="flex items-center gap-1.5 mx-auto text-[#C8962A] text-xs hover:underline"
+                      style={{ fontWeight: 600 }}
+                    >
+                      {agendaExpanded ? 'Show Less' : 'View Full Week'}
+                      <ArrowRight className={`w-3.5 h-3.5 transition-transform ${agendaExpanded ? 'rotate-90' : 'rotate-0'}`} />
+                    </button>
                   </div>
                 </div>
 
@@ -685,7 +828,7 @@ export function TeacherDashboard() {
                                     <span className="text-xs text-emerald-600 font-semibold">Student is waiting to start!</span>
                                   )}
                                   <button
-                                    onClick={() => handleStartSession(Number(session.id))}
+                                    onClick={() => handleStartSession(session)}
                                     className="px-3 py-1.5 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
                                   >
                                     Start Session
@@ -787,22 +930,49 @@ export function TeacherDashboard() {
                     </div>
                   ))
                 )}
+                
+                {/* Pagination Controls */}
+                {totalBookingsCount > 5 && (
+                  <div className="px-5 py-4 border-t border-[rgba(13,27,42,0.06)] flex items-center justify-between">
+                    <button
+                      onClick={() => setBookingsPage(prev => Math.max(prev - 1, 1))}
+                      disabled={bookingsPage === 1}
+                      className="px-3 py-1.5 bg-[#F8F6F1] hover:bg-[#E5E0D8] disabled:opacity-50 text-[#0D1B2A] rounded-lg text-xs font-semibold shadow-sm transition-colors border border-[rgba(13,27,42,0.08)] disabled:pointer-events-none"
+                    >
+                      Previous
+                    </button>
+                    <span className="text-xs text-[#9CA3AF]">
+                      Page {bookingsPage} of {Math.ceil(totalBookingsCount / 5)}
+                    </span>
+                    <button
+                      onClick={() => setBookingsPage(prev => Math.min(prev + 1, Math.ceil(totalBookingsCount / 5)))}
+                      disabled={bookingsPage >= Math.ceil(totalBookingsCount / 5)}
+                      className="px-3 py-1.5 bg-[#F8F6F1] hover:bg-[#E5E0D8] disabled:opacity-50 text-[#0D1B2A] rounded-lg text-xs font-semibold shadow-sm transition-colors border border-[rgba(13,27,42,0.08)] disabled:pointer-events-none"
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}
 
           {activeTab === 'availability' && (() => {
             const bookedKeys = new Set<string>();
-            [...upcomingSessions, ...pastSessions].forEach((s: any) => {
-              const isBlockingStatus = s.realStatus === 'pending' || s.realStatus === 'approved' || s.realStatus === 'confirmed';
-              if (s.status === 'upcoming' && s.scheduledDate && isBlockingStatus) {
+            allBookingsForCalendar.forEach((s: any) => {
+              const isBlockingStatus = s.status === 'pending' || s.status === 'approved' || s.status === 'confirmed';
+              const sessionStart = new Date(s.scheduled_date);
+              const sessionEnd = new Date(sessionStart.getTime() + s.duration_minutes * 60 * 1000);
+              const isFuture = sessionEnd.getTime() > new Date().getTime();
+              
+              if (s.scheduled_date && isBlockingStatus && isFuture) {
                 try {
-                  const d = new Date(s.scheduledDate);
+                  const d = new Date(s.scheduled_date);
                   const dayName = d.toLocaleDateString('en-US', { timeZone: teacherTimezone, weekday: 'short' });
                   const localTime = d.toLocaleTimeString('en-US', { timeZone: teacherTimezone, hour12: false, hour: '2-digit', minute: '2-digit' });
                   bookedKeys.add(`${dayName}-${localTime}`);
                 } catch (e) {
-                  console.error('Error parsing scheduledDate for booked set:', e);
+                  console.error('Error parsing scheduled_date for booked set:', e);
                 }
               }
             });
@@ -1100,7 +1270,7 @@ export function TeacherDashboard() {
                     {!selectedSession.sessionStartedAt ? (
                       !selectedSession.sessionStartTutor && (
                         <button
-                          onClick={() => handleStartSession(Number(selectedSession.id))}
+                          onClick={() => handleStartSession(selectedSession)}
                           className="px-4 py-2 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded-xl text-xs font-bold transition-colors"
                         >
                           Start Session

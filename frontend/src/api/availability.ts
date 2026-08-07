@@ -140,8 +140,28 @@ export const createBooking = async (token: string, data: BookingPayload): Promis
   return response.json();
 };
 
-export const getMyBookings = async (token: string, role?: 'student' | 'teacher'): Promise<any[]> => {
-  const url = role ? `${API_BASE}/bookings/?role=${role}` : `${API_BASE}/bookings/`;
+export interface PaginatedBookings {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: any[];
+}
+
+export const getMyBookings = async (
+  token: string,
+  role?: 'student' | 'teacher',
+  page = 1,
+  tab?: 'upcoming' | 'completed' | 'past' | 'rejected',
+  status?: string
+): Promise<PaginatedBookings> => {
+  let url = role ? `${API_BASE}/bookings/?role=${role}` : `${API_BASE}/bookings/`;
+  url += url.includes('?') ? `&page=${page}` : `?page=${page}`;
+  if (tab) {
+    url += `&tab=${tab}`;
+  }
+  if (status) {
+    url += `&status=${status}`;
+  }
   const response = await fetch(url, {
     headers: authHeaders(token),
   });

@@ -6,7 +6,7 @@ import { Footer } from '../components/Footer';
 import { getProfile } from '../../api/profile';
 import { getMyBookings, startSession, endSession, payExtraFee, cancelBooking, reportTeacherNoShow, getStudentMetrics } from '../../api/availability';
 import { getThreads } from '../../api/chat';
-import { submitReview } from '../../api/reviews';
+import { submitReview, updateReview } from '../../api/reviews';
 import defaultAvatar from '@/assets/def_avatar.avif';
 import { formatSlotTime, DEFAULT_TIMEZONE } from '../../utils/preferences';
 
@@ -36,10 +36,9 @@ export function StudentDashboard() {
   const [userName, setUserName] = useState('');
   const [userAvatar, setUserAvatar] = useState(defaultAvatar);
   const [userTimezone, setUserTimezone] = useState(DEFAULT_TIMEZONE);
-  const [upcomingSessions, setUpcomingSessions] = useState<any[]>([]);
-  const [pastSessions, setPastSessions] = useState<any[]>([]);
-  const [completedSessions, setCompletedSessions] = useState<any[]>([]);
-  const [rejectedSessions, setRejectedSessions] = useState<any[]>([]);
+  const [currentBookings, setCurrentBookings] = useState<any[]>([]);
+  const [bookingsPage, setBookingsPage] = useState(1);
+  const [totalBookingsCount, setTotalBookingsCount] = useState(0);
   const [completedSessionsCount, setCompletedSessionsCount] = useState(0);
   const [selectedSession, setSelectedSession] = useState<any | null>(null);
   const [hoursLearned, setHoursLearned] = useState<string | number>(0);
@@ -118,6 +117,7 @@ export function StudentDashboard() {
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [reviewError, setReviewError] = useState('');
 
+  // Load profile, metrics and chat threads
   useEffect(() => {
     const token = localStorage.getItem('muallim_access_token');
     if (!token) return;
@@ -131,17 +131,42 @@ export function StudentDashboard() {
         const tz = profile.timezone || DEFAULT_TIMEZONE;
         setUserTimezone(tz);
 
-        const bookings = await getMyBookings(token, 'student');
-        const upcoming: any[] = [];
-        const past: any[] = [];
-        const completed: any[] = [];
-        const rejected: any[] = [];
-        let completedCount = 0;
-        let learnedMinutes = 0;
-        const uniqueSubjects = new Set<string>();
+        // Fetch real student metrics from backend
+        try {
+          const metrics = await getStudentMetrics(token);
+          setCompletedSessionsCount(metrics.completed_sessions);
+          const hrs = metrics.hours_learned;
+          setHoursLearned(hrs % 1 === 0 ? String(Math.round(hrs)) : hrs.toFixed(1));
+          setSubjectsCount(metrics.subjects_studied);
+          setAvgRating(metrics.avg_rating_given);
+        } catch (metricsErr) {
+          console.error('Failed to fetch student metrics:', metricsErr);
+        }
 
+        // Fetch real conversations
+        try {
+          const threads = await getThreads(token);
+          setConversations(threads);
+        } catch (chatErr) {
+          console.error('StudentDashboard failed to load conversations:', chatErr);
+        }
+      } catch (err) {
+        console.error('StudentDashboard: failed to load profile data', err);
+      }
+    })();
+  }, [triggerReload]);
+
+  // Load paginated bookings
+  useEffect(() => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    (async () => {
+      try {
+        const res = await getMyBookings(token, 'student', bookingsPage, activeTab);
+        setTotalBookingsCount(res.count);
+        
         const now = new Date();
-        bookings.forEach((b: any) => {
+        const mapped = res.results.map((b: any) => {
           const sessionStart = new Date(b.scheduled_date);
           const sessionEnd = new Date(sessionStart.getTime() + b.duration_minutes * 60 * 1000);
           const hasPassed = sessionEnd.getTime() < now.getTime();
@@ -158,8 +183,9 @@ export function StudentDashboard() {
             studentAvatar: b.student_avatar || defaultAvatar,
             subject: b.subject,
             date: b.scheduled_date,
-            time: formatSlotTime(b.scheduled_date, tz),
+            time: formatSlotTime(b.scheduled_date, userTimezone),
             duration: b.duration_minutes,
+            relaxationHours: Number(b.relaxation_hours || 6),
             status: b.status === 'rejected' ? 'rejected' : (isActive ? 'upcoming' : (b.status === 'completed' ? 'completed' : b.status)),
             realStatus: b.status,
             tutoringMode: b.tutoring_mode,
@@ -177,79 +203,62 @@ export function StudentDashboard() {
             extraPaymentStatus: b.extra_payment_status,
             isReviewed: b.is_reviewed,
             rating: b.rating,
+            reviewDetails: b.review_details,
             rejectionReason: b.rejection_reason,
             description: b.description,
             notes: b.notes,
           };
 
-          if (b.status === 'rejected') {
-            rejected.push(session);
-          } else if (isActive) {
-            upcoming.push(session);
-          } else if (b.status === 'completed') {
+          if (b.status === 'completed') {
             session.status = 'completed';
-            completed.push(session);
-            completedCount += 1;
-            learnedMinutes += b.duration_minutes;
+          } else if (b.status === 'rejected') {
+            session.status = 'rejected';
+          } else if (isActive) {
+            session.status = 'upcoming';
           } else {
-            // It has passed but is not completed (e.g. cancelled, or was pending/approved/confirmed but date passed without being marked completed)
             session.status = b.status === 'cancelled' ? 'cancelled' : 'passed';
-            past.push(session);
           }
-          uniqueSubjects.add(b.subject);
+          return session;
         });
 
-        // Sort bookings in ascending order for upcoming (nearest first), descending for past/completed/rejected (recent first)
-        upcoming.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-        past.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-        completed.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-        rejected.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-
-        setUpcomingSessions(upcoming);
-        setPastSessions(past);
-        setCompletedSessions(completed);
-        setRejectedSessions(rejected);
-        // Fetch real student metrics from backend
-        try {
-          const metrics = await getStudentMetrics(token);
-          setCompletedSessionsCount(metrics.completed_sessions);
-          const hrs = metrics.hours_learned;
-          setHoursLearned(hrs % 1 === 0 ? String(Math.round(hrs)) : hrs.toFixed(1));
-          setSubjectsCount(metrics.subjects_studied);
-          setAvgRating(metrics.avg_rating_given);
-        } catch (metricsErr) {
-          console.error('Failed to fetch student metrics:', metricsErr);
-          setCompletedSessionsCount(completedCount);
-          const hrs = learnedMinutes / 60;
-          setHoursLearned(hrs % 1 === 0 ? String(Math.round(hrs)) : hrs.toFixed(1));
-          setSubjectsCount(uniqueSubjects.size);
-          setAvgRating(0);
-        }
+        setCurrentBookings(mapped);
 
         setSelectedSession(prev => {
           if (!prev) return null;
-          const allSessions = [...upcoming, ...past, ...completed, ...rejected];
-          return allSessions.find(s => s.id === prev.id) || null;
+          return mapped.find(s => s.id === prev.id) || null;
         });
-
-        // Fetch real conversations
-        try {
-          const threads = await getThreads(token);
-          setConversations(threads);
-        } catch (chatErr) {
-          console.error('StudentDashboard failed to load conversations:', chatErr);
-        }
       } catch (err) {
-        console.error('StudentDashboard: failed to load profile or bookings', err);
+        console.error('StudentDashboard failed to load bookings:', err);
       }
     })();
-  }, [triggerReload]);
+  }, [bookingsPage, activeTab, triggerReload, userTimezone]);
 
-  const handleStartSession = async (bookingId: number) => {
+  // Reset page when tab changes
+  useEffect(() => {
+    setBookingsPage(1);
+  }, [activeTab]);
+
+  const handleStartSession = async (session: any) => {
+    const now = new Date();
+    const scheduledTime = new Date(session.date);
+    const relaxationHours = session.relaxationHours || 6;
+    const endTime = new Date(scheduledTime.getTime() + relaxationHours * 60 * 60 * 1000);
+    // Allow starting 5 minutes before scheduled start time
+    const startTime = new Date(scheduledTime.getTime() - 5 * 60 * 1000);
+    
+    if (now < startTime) {
+      showAlert('Info', `You cannot start this session yet. Please wait until ${scheduledTime.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}.`);
+      return;
+    }
+    if (now > endTime) {
+      showAlert('Error', 'This session has already ended/expired.');
+      return;
+    }
+
     const token = localStorage.getItem('muallim_access_token');
     if (!token) return;
     try {
-      await startSession(token, bookingId);
+      await startSession(token, session.id);
       setTriggerReload(prev => prev + 1);
     } catch (err: any) {
       showAlert('Error', err.message || 'Failed to start session.');
@@ -339,12 +348,21 @@ export function StudentDashboard() {
 
   const handleOpenReview = (session: any) => {
     setReviewingSession(session);
-    setReviewRating(5);
-    setReviewTitle('');
-    setReviewComment('');
-    setReviewQuality(5);
-    setReviewCommunication(5);
-    setReviewPunctuality(5);
+    if (session.reviewDetails) {
+      setReviewRating(session.reviewDetails.rating || 5);
+      setReviewTitle(session.reviewDetails.title || '');
+      setReviewComment(session.reviewDetails.comment || '');
+      setReviewQuality(session.reviewDetails.teaching_quality || 5);
+      setReviewCommunication(session.reviewDetails.communication || 5);
+      setReviewPunctuality(session.reviewDetails.punctuality || 5);
+    } else {
+      setReviewRating(5);
+      setReviewTitle('');
+      setReviewComment('');
+      setReviewQuality(5);
+      setReviewCommunication(5);
+      setReviewPunctuality(5);
+    }
     setIsSubmittingReview(false);
     setReviewError('');
   };
@@ -363,7 +381,7 @@ export function StudentDashboard() {
       return;
     }
     try {
-      await submitReview(token, {
+      const payload = {
         booking: Number(reviewingSession.id),
         rating: reviewRating,
         title: reviewComment.substring(0, 100).trim() || 'Session Review',
@@ -371,10 +389,17 @@ export function StudentDashboard() {
         teaching_quality: reviewQuality,
         communication: reviewCommunication,
         punctuality: reviewPunctuality,
-      });
+      };
+
+      if (reviewingSession.reviewDetails) {
+        await updateReview(token, reviewingSession.reviewDetails.id, payload);
+      } else {
+        await submitReview(token, payload);
+      }
+      
       setTriggerReload(prev => prev + 1);
       setReviewingSession(null);
-      showAlert('Success', 'Review submitted successfully!');
+      showAlert('Success', reviewingSession.reviewDetails ? 'Review updated successfully!' : 'Review submitted successfully!');
     } catch (err: any) {
       setReviewError(err.message || 'Failed to submit review.');
     } finally {
@@ -382,7 +407,7 @@ export function StudentDashboard() {
     }
   };
 
-  const sessions = activeTab === 'upcoming' ? upcomingSessions : activeTab === 'completed' ? completedSessions : activeTab === 'past' ? pastSessions : rejectedSessions;
+  const sessions = currentBookings;
 
   return (
     <div className="min-h-screen bg-[#F8F6F1]">
@@ -558,7 +583,7 @@ export function StudentDashboard() {
                                         <span className="text-xs text-emerald-600 font-semibold">Tutor is waiting to start!</span>
                                       )}
                                       <button
-                                        onClick={() => handleStartSession(Number(session.id))}
+                                        onClick={() => handleStartSession(session)}
                                         className="px-3 py-1.5 bg-[#C8962A] hover:bg-[#b8851f] text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
                                       >
                                         Start Session
@@ -634,9 +659,18 @@ export function StudentDashboard() {
                             {session.realStatus === 'completed' && (
                               <div className="mt-3 flex items-center gap-2">
                                 {session.isReviewed ? (
-                                  <span className="text-xs text-[#9CA3AF] italic flex items-center gap-1">
-                                    <Star className="w-3.5 h-3.5 fill-[#C8962A] text-[#C8962A]" /> Rated {session.rating ? `${session.rating}/5` : 'N/A'}
-                                  </span>
+                                  session.reviewDetails?.created_at && (new Date().getTime() - new Date(session.reviewDetails.created_at).getTime()) / (1000 * 60 * 60) <= 48 ? (
+                                    <button
+                                      onClick={() => handleOpenReview(session)}
+                                      className="px-3 py-1.5 bg-[#F8F6F1] hover:bg-[#E5E0D8] text-[#0D1B2A] rounded-lg text-xs font-semibold shadow-sm transition-colors flex items-center gap-1 border border-[rgba(13,27,42,0.08)]"
+                                    >
+                                      <Star className="w-3.5 h-3.5 fill-[#C8962A] text-[#C8962A]" /> Edit Review ({session.rating ? `${session.rating}/5` : 'N/A'})
+                                    </button>
+                                  ) : (
+                                    <span className="text-xs text-[#9CA3AF] italic flex items-center gap-1">
+                                      <Star className="w-3.5 h-3.5 fill-[#C8962A] text-[#C8962A]" /> Rated {session.rating ? `${session.rating}/5` : 'N/A'}
+                                    </span>
+                                  )
                                 ) : (
                                   <button
                                     onClick={() => handleOpenReview(session)}
@@ -658,6 +692,29 @@ export function StudentDashboard() {
                         </div>
                       </div>
                     ))}
+                  </div>
+                )}
+                
+                {/* Pagination Controls */}
+                {totalBookingsCount > 5 && (
+                  <div className="px-5 py-4 border-t border-[rgba(13,27,42,0.06)] flex items-center justify-between">
+                    <button
+                      onClick={() => setBookingsPage(prev => Math.max(prev - 1, 1))}
+                      disabled={bookingsPage === 1}
+                      className="px-3 py-1.5 bg-[#F8F6F1] hover:bg-[#E5E0D8] disabled:opacity-50 text-[#0D1B2A] rounded-lg text-xs font-semibold shadow-sm transition-colors border border-[rgba(13,27,42,0.08)] disabled:pointer-events-none"
+                    >
+                      Previous
+                    </button>
+                    <span className="text-xs text-[#9CA3AF]">
+                      Page {bookingsPage} of {Math.ceil(totalBookingsCount / 5)}
+                    </span>
+                    <button
+                      onClick={() => setBookingsPage(prev => Math.min(prev + 1, Math.ceil(totalBookingsCount / 5)))}
+                      disabled={bookingsPage >= Math.ceil(totalBookingsCount / 5)}
+                      className="px-3 py-1.5 bg-[#F8F6F1] hover:bg-[#E5E0D8] disabled:opacity-50 text-[#0D1B2A] rounded-lg text-xs font-semibold shadow-sm transition-colors border border-[rgba(13,27,42,0.08)] disabled:pointer-events-none"
+                    >
+                      Next
+                    </button>
                   </div>
                 )}
               </div>

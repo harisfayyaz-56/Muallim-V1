@@ -67,8 +67,6 @@ export function MessagesPage() {
           setMobileView('chat');
           await markThreadRead(token, queryThreadId);
           setConversations(prev => prev.map(c => String(c.id) === String(queryThreadId) ? { ...c, unreadCount: 0 } : c));
-        } else if (data.length > 0 && !selectedConvId) {
-          setSelectedConvId(String(data[0].id));
         }
       } catch (err) {
         console.error('Error fetching conversations:', err);

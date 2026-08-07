@@ -36,6 +36,9 @@ export function AdminPanel() {
   const [userFilter, setUserFilter] = useState<'all' | 'suspended' | 'unverified'>('all');
   const [bookings, setBookings] = useState<any[]>([]);
   const [bookingFilter, setBookingFilter] = useState<'all' | 'upcoming' | 'completed' | 'cancelled' | 'rejected'>('all');
+  const [bookingsPage, setBookingsPage] = useState(1);
+  const [totalBookingsCount, setTotalBookingsCount] = useState(0);
+  const [triggerReload, setTriggerReload] = useState(0);
 
   useEffect(() => {
     const token = localStorage.getItem('muallim_access_token');
@@ -47,12 +50,31 @@ export function AdminPanel() {
         setIsAdmin(true);
         setApplications(data);
         try { const u = await getAdminUsers(token); setUsers(u); } catch {}
-        try { const b = await getMyBookings(token); setBookings(b); } catch {}
       } catch (err: any) {
         setAuthError(err.message?.includes('403') ? 'You do not have admin permissions' : 'Error verifying admin access');
       } finally { setLoading(false); }
     })();
-  }, []);
+  }, [triggerReload]);
+
+  // Reset page when filter changes
+  useEffect(() => {
+    setBookingsPage(1);
+  }, [bookingFilter]);
+
+  // Load paginated bookings for Admin Panel
+  useEffect(() => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token || activeTab !== 'bookings') return;
+    (async () => {
+      try {
+        const res = await getMyBookings(token, undefined, bookingsPage, undefined, bookingFilter);
+        setBookings(res.results);
+        setTotalBookingsCount(res.count);
+      } catch (err) {
+        console.error('AdminPanel failed to load bookings:', err);
+      }
+    })();
+  }, [bookingsPage, bookingFilter, activeTab, triggerReload]);
 
   if (!isAdmin && loading) return (
     <div className="min-h-screen bg-[#F8F6F1] flex items-center justify-center">
@@ -110,8 +132,7 @@ export function AdminPanel() {
     if (!token) return;
     try {
       await adminToggleDispute(token, bookingId);
-      const b = await getMyBookings(token);
-      setBookings(b);
+      setTriggerReload(prev => prev + 1);
       alert('Dispute status toggled successfully.');
     } catch (err: any) {
       alert(err.message || 'Failed to toggle dispute.');
@@ -126,8 +147,7 @@ export function AdminPanel() {
     if (!token) return;
     try {
       await adminOverrideNoShow(token, bookingId);
-      const b = await getMyBookings(token);
-      setBookings(b);
+      setTriggerReload(prev => prev + 1);
       alert('Student no-show outcome overridden successfully.');
     } catch (err: any) {
       alert(err.message || 'Failed to override no-show.');
@@ -289,20 +309,13 @@ export function AdminPanel() {
           )}
 
           {activeTab === 'bookings' && (() => {
-            const filteredBookings = bookings.filter(b => {
-              if (bookingFilter === 'all') return true;
-              if (bookingFilter === 'upcoming') return ['pending', 'approved', 'confirmed'].includes(b.status);
-              if (bookingFilter === 'completed') return b.status === 'completed';
-              if (bookingFilter === 'cancelled') return b.status === 'cancelled';
-              if (bookingFilter === 'rejected') return b.status === 'rejected';
-              return true;
-            });
+            const filteredBookings = bookings;
 
             return (
               <div className="bg-white rounded-2xl border border-[rgba(13,27,42,0.06)] overflow-hidden">
                 <div className="px-5 py-4 border-b border-[rgba(13,27,42,0.06)] flex items-center justify-between flex-wrap gap-3">
                   <h2 style={{ fontFamily: 'Fraunces, serif', fontWeight: 600, fontSize: '1rem', color: '#0D1B2A' }}>
-                    All Booked Slots & Sessions ({bookings.length})
+                    All Booked Slots & Sessions ({totalBookingsCount})
                   </h2>
                   <div className="flex bg-[#F8F6F1] rounded-xl p-1 gap-1">
                     {(['all', 'upcoming', 'completed', 'cancelled', 'rejected'] as const).map(f => (
@@ -314,15 +327,7 @@ export function AdminPanel() {
                         }`}
                         style={{ fontWeight: bookingFilter === f ? 600 : 400 }}
                       >
-                        {f === 'all'
-                          ? `All (${bookings.length})`
-                          : f === 'upcoming'
-                          ? `Upcoming (${bookings.filter(b => ['pending', 'approved', 'confirmed'].includes(b.status)).length})`
-                          : f === 'completed'
-                          ? `Completed (${bookings.filter(b => b.status === 'completed').length})`
-                          : f === 'cancelled'
-                          ? `Cancelled (${bookings.filter(b => b.status === 'cancelled').length})`
-                          : `Rejected (${bookings.filter(b => b.status === 'rejected').length})`}
+                        {f}
                       </button>
                     ))}
                   </div>
@@ -469,6 +474,28 @@ export function AdminPanel() {
                     </tbody>
                   </table>
                 </div>
+                
+                {totalBookingsCount > 5 && (
+                  <div className="px-5 py-4 border-t border-[rgba(13,27,42,0.06)] flex items-center justify-between">
+                    <button
+                      onClick={() => setBookingsPage(prev => Math.max(prev - 1, 1))}
+                      disabled={bookingsPage === 1}
+                      className="px-3 py-1.5 bg-[#F8F6F1] hover:bg-[#E5E0D8] disabled:opacity-50 text-[#0D1B2A] rounded-lg text-xs font-semibold shadow-sm transition-colors border border-[rgba(13,27,42,0.08)] disabled:pointer-events-none"
+                    >
+                      Previous
+                    </button>
+                    <span className="text-xs text-[#9CA3AF]">
+                      Page {bookingsPage} of {Math.ceil(totalBookingsCount / 5)}
+                    </span>
+                    <button
+                      onClick={() => setBookingsPage(prev => Math.min(prev + 1, Math.ceil(totalBookingsCount / 5)))}
+                      disabled={bookingsPage >= Math.ceil(totalBookingsCount / 5)}
+                      className="px-3 py-1.5 bg-[#F8F6F1] hover:bg-[#E5E0D8] disabled:opacity-50 text-[#0D1B2A] rounded-lg text-xs font-semibold shadow-sm transition-colors border border-[rgba(13,27,42,0.08)] disabled:pointer-events-none"
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
               </div>
             )})()}
         </div>

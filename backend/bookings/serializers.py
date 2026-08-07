@@ -17,44 +17,51 @@ class BookingSerializer(serializers.ModelSerializer):
     payment_transaction_id = serializers.SerializerMethodField()
     is_reviewed = serializers.SerializerMethodField()
     rating = serializers.SerializerMethodField()
+    review_details = serializers.SerializerMethodField()
 
     meeting_link = serializers.SerializerMethodField()
+    relaxation_hours = serializers.SerializerMethodField()
 
     class Meta:
         model = Booking
         fields = [
             'id', 'student', 'teacher_id', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
             'student_name', 'student_avatar', 'subject', 'description', 'scheduled_date',
-            'duration_minutes', 'status', 'amount', 'meeting_link', 'notes', 'rejection_reason', 'created_at', 'updated_at',
+            'duration_minutes', 'status', 'amount', 'meeting_link', 'relaxation_hours', 'notes', 'rejection_reason', 'created_at', 'updated_at',
             'payment_status', 'payment_method', 'payment_transaction_id', 'tutoring_mode', 'student_address',
             'session_start_tutor', 'session_start_student', 'session_started_at',
             'session_end_tutor', 'session_end_student', 'session_ended_at',
             'extra_amount', 'extra_payment_status', 'cancellation_fee', 'refund_amount', 'payout_status', 'is_reviewed',
-            'is_disputed', 'no_show_by', 'rating'
+            'is_disputed', 'no_show_by', 'rating', 'review_details'
         ]
         read_only_fields = [
             'id', 'student', 'status', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
             'student_name', 'student_avatar', 'rejection_reason', 'created_at', 'updated_at',
-            'payment_status', 'payment_method', 'payment_transaction_id',
+            'payment_status', 'payment_method', 'payment_transaction_id', 'relaxation_hours',
             'session_start_tutor', 'session_start_student', 'session_started_at',
             'session_end_tutor', 'session_end_student', 'session_ended_at',
-            'extra_amount', 'extra_payment_status', 'cancellation_fee', 'refund_amount', 'payout_status', 'is_reviewed', 'is_disputed', 'no_show_by', 'rating'
+            'extra_amount', 'extra_payment_status', 'cancellation_fee', 'refund_amount', 'payout_status', 'is_reviewed', 'is_disputed', 'no_show_by', 'rating', 'review_details'
         ]
 
     def get_meeting_link(self, obj):
         if not obj.meeting_link:
             return None
         
-        # Check if 6 hours (21600 seconds) have passed since the scheduled_date
         from django.utils import timezone
+        from django.conf import settings
         now = timezone.now()
         
+        relaxation_hours = getattr(settings, 'SESSION_RELAXATION_HOURS', 6)
         if obj.scheduled_date:
             time_diff = now - obj.scheduled_date
-            if time_diff.total_seconds() > 21600:  # 6 hours * 3600 seconds/hour
+            if time_diff.total_seconds() > (relaxation_hours * 3600):
                 return None
                 
         return obj.meeting_link
+
+    def get_relaxation_hours(self, obj):
+        from django.conf import settings
+        return getattr(settings, 'SESSION_RELAXATION_HOURS', 6)
 
     def get_teacher_id_read(self, obj):
         return obj.teacher_id
@@ -94,6 +101,20 @@ class BookingSerializer(serializers.ModelSerializer):
     def get_rating(self, obj):
         if hasattr(obj, 'review'):
             return obj.review.rating
+        return None
+
+    def get_review_details(self, obj):
+        if hasattr(obj, 'review'):
+            return {
+                'id': obj.review.id,
+                'rating': obj.review.rating,
+                'title': obj.review.title,
+                'comment': obj.review.comment,
+                'teaching_quality': obj.review.teaching_quality,
+                'communication': obj.review.communication,
+                'punctuality': obj.review.punctuality,
+                'created_at': obj.review.created_at.isoformat()
+            }
         return None
 
     def validate_teacher_id(self, value):

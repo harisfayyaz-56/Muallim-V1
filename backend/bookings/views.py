@@ -8,36 +8,90 @@ from rest_framework import viewsets as rf_viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-
+from rest_framework.pagination import PageNumberPagination
 from .models import Booking, Payment, Dispute
 from users.models import Teacher
 from .serializers import BookingSerializer
 from users.permissions import IsEmailVerified, IsNotSuspended
+
+class BookingPagination(PageNumberPagination):
+    page_size = 5
+    page_size_query_param = 'page_size'
+    max_page_size = 100
 
 class BookingViewSet(rf_viewsets.ModelViewSet):
     """ViewSet for bookings. Creation blocked for unverified or suspended users."""
     serializer_class = BookingSerializer
     queryset = Booking.objects.all()
     permission_classes = [IsAuthenticated]
+    pagination_class = BookingPagination
 
     def get_queryset(self):
         user = self.request.user
         qs = Booking.objects.select_related('teacher__user', 'student')
         if user.is_staff or user.is_superuser:
-            return qs
-        
-        role = self.request.query_params.get('role')
-        if role == 'student':
-            return qs.filter(student=user)
-        elif role == 'teacher':
-            if hasattr(user, 'teacher_profile'):
-                return qs.filter(teacher__user=user)
-            return qs.none()
+            pass
+        else:
+            role = self.request.query_params.get('role')
+            if role == 'student':
+                qs = qs.filter(student=user)
+            elif role == 'teacher':
+                if hasattr(user, 'teacher_profile'):
+                    qs = qs.filter(teacher__user=user)
+                else:
+                    qs = qs.none()
+            else:
+                if hasattr(user, 'teacher_profile'):
+                    from django.db.models import Q
+                    qs = qs.filter(Q(teacher__user=user) | Q(student=user))
+                else:
+                    qs = qs.filter(student=user)
 
-        if hasattr(user, 'teacher_profile'):
-            from django.db.models import Q
-            return qs.filter(Q(teacher__user=user) | Q(student=user))
-        return qs.filter(student=user)
+        # Apply status filtering (Admin)
+        status_param = self.request.query_params.get('status')
+        if status_param and status_param != 'all':
+            if status_param == 'upcoming':
+                qs = qs.filter(status__in=['pending', 'approved', 'confirmed'])
+            else:
+                qs = qs.filter(status=status_param)
+
+        # Apply tab filtering (Student/Teacher Dashboards)
+        tab = self.request.query_params.get('tab')
+        if tab:
+            now = timezone.now()
+            from datetime import timedelta
+            
+            # Evaluate current queryset in memory to filter by timedelta
+            all_bookings = list(qs)
+            filtered_ids = []
+            
+            for b in all_bookings:
+                session_end = b.scheduled_date + timedelta(minutes=b.duration_minutes)
+                has_passed = session_end < now
+                
+                is_confirmed_or_pending = b.status in ['confirmed', 'pending', 'approved']
+                is_active = is_confirmed_or_pending and not has_passed
+                
+                if tab == 'upcoming' and is_active:
+                    filtered_ids.append(b.id)
+                elif tab == 'completed' and b.status == 'completed':
+                    filtered_ids.append(b.id)
+                elif tab == 'rejected' and b.status == 'rejected':
+                    filtered_ids.append(b.id)
+                elif tab == 'past':
+                    if b.status == 'cancelled' or (is_confirmed_or_pending and has_passed):
+                        filtered_ids.append(b.id)
+            
+            qs = qs.filter(id__in=filtered_ids)
+            if tab == 'upcoming':
+                qs = qs.order_by('scheduled_date')
+            else:
+                qs = qs.order_by('-scheduled_date')
+        else:
+            # Default ordering
+            qs = qs.order_by('-scheduled_date')
+
+        return qs
 
     def get_permissions(self):
         perms = super().get_permissions()
@@ -76,6 +130,18 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             transaction_id=f"mock_tx_{uuid.uuid4().hex[:12]}",
             completed_at=timezone.now()
         )
+        
+        # Send push notification to teacher
+        try:
+            from notifications.fcm import send_push_notification
+            send_push_notification(
+                user=booking.teacher.user,
+                title="New Booking Request",
+                body=f"You have a new booking request for {booking.subject} from {booking.student.get_full_name() or booking.student.username}.",
+                data={"booking_id": booking.id}
+            )
+        except Exception as push_err:
+            print(f"[FCM Notification] Failed to send: {push_err}")
 
     @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
     def approve(self, request, pk=None):
@@ -104,6 +170,18 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             payment = booking.payment
             payment.payment_status = 'holding_mock'
             payment.save()
+
+        # Send push notification to student
+        try:
+            from notifications.fcm import send_push_notification
+            send_push_notification(
+                user=booking.student,
+                title="Booking Approved 🎉",
+                body=f"Your booking for {booking.subject} with {booking.teacher.user.get_full_name() or booking.teacher.user.username} has been approved.",
+                data={"booking_id": booking.id}
+            )
+        except Exception as push_err:
+            print(f"[FCM Notification] Failed to send: {push_err}")
 
         # Send confirmation email notifications
         from django.core.mail import send_mail
@@ -227,6 +305,18 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             payment.payment_status = 'refunded_mock'
             payment.save()
             
+        # Send push notification to student
+        try:
+            from notifications.fcm import send_push_notification
+            send_push_notification(
+                user=booking.student,
+                title="Booking Rejected",
+                body=f"Your booking request for {booking.subject} was declined by the teacher.",
+                data={"booking_id": booking.id}
+            )
+        except Exception as push_err:
+            print(f"[FCM Notification] Failed to send: {push_err}")
+            
         return Response(BookingSerializer(booking, context={'request': request}).data)
 
     @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
@@ -281,6 +371,19 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
                 payment.payment_status = 'refunded_mock'
             payment.save()
             
+        # Send push notification to the other party
+        try:
+            from notifications.fcm import send_push_notification
+            other_party = booking.teacher.user if user == booking.student else booking.student
+            send_push_notification(
+                user=other_party,
+                title="Booking Cancelled",
+                body=f"The booking for {booking.subject} scheduled for {booking.scheduled_date.strftime('%Y-%m-%d %H:%M')} has been cancelled.",
+                data={"booking_id": booking.id}
+            )
+        except Exception as push_err:
+            print(f"[FCM Notification] Failed to send: {push_err}")
+            
         return Response(BookingSerializer(booking, context={'request': request}).data)
 
 
@@ -295,11 +398,47 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
             
         if booking.status not in ['approved', 'confirmed']:
             return Response({'detail': 'This session cannot be started.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Enforce timing checks: allow starting 5 minutes before scheduled date up until the relaxation limit
+        from django.conf import settings
+        from django.utils import timezone
+        now = timezone.now()
+        relaxation_hours = getattr(settings, 'SESSION_RELAXATION_HOURS', 6)
+        relaxation_seconds = relaxation_hours * 3600
+
+        if booking.scheduled_date:
+            time_diff = (now - booking.scheduled_date).total_seconds()
+            if time_diff < -300:
+                return Response({'detail': 'You cannot start this session yet.'}, status=status.HTTP_400_BAD_REQUEST)
+            if time_diff > relaxation_seconds:
+                return Response({'detail': 'This session has expired and can no longer be started.'}, status=status.HTTP_400_BAD_REQUEST)
             
         if user == booking.teacher.user:
             booking.session_start_tutor = timezone.now()
+            # Notify student
+            try:
+                from notifications.fcm import send_push_notification
+                send_push_notification(
+                    user=booking.student,
+                    title="Session Has Started! 🎥",
+                    body=f"Your tutor {user.get_full_name() or user.username} has started the session. Join now!",
+                    data={"booking_id": booking.id}
+                )
+            except Exception as push_err:
+                print(f"[FCM Notification] Failed to send to student: {push_err}")
         elif user == booking.student:
             booking.session_start_student = timezone.now()
+            # Notify tutor
+            try:
+                from notifications.fcm import send_push_notification
+                send_push_notification(
+                    user=booking.teacher.user,
+                    title="Student Joined Session 👤",
+                    body=f"Your student {user.get_full_name() or user.username} has joined the session.",
+                    data={"booking_id": booking.id}
+                )
+            except Exception as push_err:
+                print(f"[FCM Notification] Failed to send to tutor: {push_err}")
             
         if booking.session_start_tutor and booking.session_start_student:
             booking.session_started_at = timezone.now()

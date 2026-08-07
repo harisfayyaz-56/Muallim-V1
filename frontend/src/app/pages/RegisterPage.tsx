@@ -4,6 +4,7 @@ import { Eye, EyeOff, BookOpen } from 'lucide-react';
 import { GoogleLogin } from '@react-oauth/google';
 import { useAuth } from '../context/AuthContext';
 import * as authAPI from '../../api/auth';
+import { validatePasswordStrength } from '../../utils/validation';
 
 export function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
@@ -31,8 +32,9 @@ export function RegisterPage() {
     setError('');
     setLoading(true);
 
-    if (form.password.length < 8) {
-      setError('Password must be at least 8 characters long');
+    const passwordErr = validatePasswordStrength(form.password);
+    if (passwordErr) {
+      setError(passwordErr);
       setLoading(false);
       return;
     }

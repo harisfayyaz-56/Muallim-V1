@@ -7,4 +7,5 @@ urlpatterns = [
     path('', include('bookings.urls')),
     path('', include('chat.urls')),
     path('', include('reviews.urls')),
+    path('notifications/', include('notifications.urls')),
 ]
