@@ -1,7 +1,6 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import * as authAPI from '../../api/auth';
 import { getProfile } from '../../api/profile';
-import { useFCM } from '../../hooks/useFCM';
 
 interface AuthContextType {
   accessToken: string | null;
@@ -32,9 +31,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const isAuthenticated = !!accessToken;
-
-  // Initialize FCM when user becomes authenticated
-  useFCM(accessToken);
 
   const setTokens = (access: string, refresh: string) => {
     setAccessToken(access);
