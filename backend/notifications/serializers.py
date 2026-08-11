@@ -1,10 +1,11 @@
 from rest_framework import serializers
-from .models import FCMDevice
 
-class FCMDeviceSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = FCMDevice
-        fields = ['fcm_token']
-        extra_kwargs = {
-            'fcm_token': {'required': True, 'allow_blank': False}
-        }
+
+class FCMDeviceSerializer(serializers.Serializer):
+    """
+    Simple serializer for FCM token registration/unregistration.
+    Uses a plain Serializer (not ModelSerializer) intentionally so that
+    the model-level unique constraint on fcm_token does NOT cause 400s
+    on re-registration or unregistration requests.
+    """
+    fcm_token = serializers.CharField(required=True, allow_blank=False)
