@@ -6,6 +6,7 @@ from .utils import validate_booking_slot
 
 class BookingSerializer(serializers.ModelSerializer):
     student = serializers.HiddenField(default=serializers.CurrentUserDefault())
+    student_id = serializers.ReadOnlyField(source='student.id')
     teacher_id = serializers.IntegerField(write_only=True, required=True)
     teacher_id_read = serializers.SerializerMethodField()
     teacher_name = serializers.SerializerMethodField()
@@ -25,7 +26,7 @@ class BookingSerializer(serializers.ModelSerializer):
     class Meta:
         model = Booking
         fields = [
-            'id', 'student', 'teacher_id', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
+            'id', 'student', 'student_id', 'teacher_id', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
             'student_name', 'student_avatar', 'subject', 'description', 'scheduled_date',
             'duration_minutes', 'status', 'amount', 'meeting_link', 'relaxation_hours', 'notes', 'rejection_reason', 'created_at', 'updated_at',
             'payment_status', 'payment_method', 'payment_transaction_id', 'tutoring_mode', 'student_address',
@@ -35,7 +36,7 @@ class BookingSerializer(serializers.ModelSerializer):
             'is_disputed', 'no_show_by', 'rating', 'review_details'
         ]
         read_only_fields = [
-            'id', 'student', 'status', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
+            'id', 'student', 'student_id', 'status', 'teacher_id_read', 'teacher_name', 'teacher_avatar',
             'student_name', 'student_avatar', 'rejection_reason', 'created_at', 'updated_at',
             'payment_status', 'payment_method', 'payment_transaction_id', 'relaxation_hours',
             'session_start_tutor', 'session_start_student', 'session_started_at',
