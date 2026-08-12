@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Camera, Save, User, Bell, Shield, GraduationCap, Globe, ChevronRight, AlertTriangle } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
@@ -8,17 +8,16 @@ import { AvatarDisplay } from '../components/AvatarDisplay';
 import { getProfile, changePassword, setPassword, updateProfile, deleteAccount } from '../../api/profile';
 import { validatePasswordStrength } from '../../utils/validation';
 import defaultAvatar from '@/assets/def_avatar.avif';
+import { Country, City } from 'country-state-city';
+import { getAllTimezones } from 'countries-and-timezones';
 
-const TIMEZONES = [
-  'Asia/Dubai',
-  'Asia/Riyadh',
-  'Asia/Kuwait',
-  'Europe/London',
-  'America/New_York',
-  'Asia/Karachi',
-  'Asia/Kolkata',
-  'Asia/Manila',
-];
+const timezonesList = Object.values(getAllTimezones()).map(tz => {
+  return {
+    value: tz.name,
+    label: `${tz.name} (UTC${tz.utcOffsetStr})`,
+    offset: tz.utcOffset
+  };
+}).sort((a, b) => a.offset - b.offset || a.label.localeCompare(b.label));
 
 const NAV_ITEMS = [
   { id: 'profile', label: 'Profile', icon: User },
@@ -35,6 +34,8 @@ export function ProfileSettings() {
   const [hasPassword, setHasPassword] = useState(true);
   const [passwordError, setPasswordError] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState('');
+  const [selectedCountryCode, setSelectedCountryCode] = useState('AE');
+  const [selectedCity, setSelectedCity] = useState('');
   const [form, setForm] = useState({
     firstName: '',
     lastName: '',
@@ -78,12 +79,13 @@ export function ProfileSettings() {
       try {
         const profile = await getProfile(token);
         if (profile) {
+          const loc = profile.location || '';
           setForm({
             firstName: profile.first_name || '',
             lastName: profile.last_name || '',
             email: profile.email || '',
             bio: profile.bio || '',
-            location: profile.location || '',
+            location: loc,
             timezone: profile.timezone || 'Asia/Dubai',
           });
           const has_password = profile.has_password !== false;
@@ -93,6 +95,33 @@ export function ProfileSettings() {
           // profile_picture may be absolute URL depending on backend
           const pic = (profile as any).profile_picture || (profile as any).profile_picture_url || null;
           if (pic) setAvatarPreview(pic);
+
+          // Parse location into country and city
+          const parts = loc.split(',');
+          const cityPart = parts[0]?.trim() || '';
+          const countryPart = parts[1]?.trim() || '';
+          
+          let foundCountry = Country.getAllCountries().find(c => 
+            c.name.toLowerCase() === countryPart.toLowerCase() || 
+            c.isoCode.toLowerCase() === countryPart.toLowerCase()
+          );
+          
+          if (!foundCountry && cityPart) {
+            const uaeCities = City.getCitiesOfCountry('AE');
+            const inUae = uaeCities.some(c => c.name.toLowerCase() === cityPart.toLowerCase());
+            if (inUae) {
+              foundCountry = Country.getCountryByCode('AE');
+            } else {
+              foundCountry = Country.getCountryByCode('AE');
+            }
+          }
+          
+          const countryCode = foundCountry?.isoCode || 'AE';
+          setSelectedCountryCode(countryCode);
+          
+          const countryCities = City.getCitiesOfCountry(countryCode);
+          const foundCity = countryCities.find(c => c.name.toLowerCase() === cityPart.toLowerCase());
+          setSelectedCity(foundCity ? foundCity.name : (cityPart || countryCities[0]?.name || ''));
         }
       } catch (err) {
         // ignore
@@ -149,6 +178,39 @@ export function ProfileSettings() {
       setSaveError(err.message || 'Failed to save profile changes');
     }
   };
+
+  const handleCountryChange = (countryCode: string) => {
+    setSelectedCountryCode(countryCode);
+    const countryCities = City.getCitiesOfCountry(countryCode);
+    const defaultCity = countryCities[0]?.name || '';
+    setSelectedCity(defaultCity);
+    
+    const countryName = Country.getCountryByCode(countryCode)?.name || '';
+    const newLocation = defaultCity ? `${defaultCity}, ${countryName}` : countryName;
+    setForm(prev => ({ ...prev, location: newLocation }));
+  };
+
+  const handleCityChange = (cityName: string) => {
+    setSelectedCity(cityName);
+    const countryName = Country.getCountryByCode(selectedCountryCode)?.name || '';
+    const newLocation = `${cityName}, ${countryName}`;
+    setForm(prev => ({ ...prev, location: newLocation }));
+  };
+
+  const countryOptions = Country.getAllCountries().map(c => ({
+    value: c.isoCode,
+    label: c.name
+  }));
+
+  const cities = City.getCitiesOfCountry(selectedCountryCode);
+  const cityOptions = cities.map(c => ({
+    value: c.name,
+    label: c.name
+  }));
+
+  if (selectedCity && !cityOptions.some(opt => opt.value === selectedCity)) {
+    cityOptions.unshift({ value: selectedCity, label: selectedCity });
+  }
 
   return (
     <div className="min-h-screen bg-[#F8F6F1]">
@@ -267,31 +329,33 @@ export function ProfileSettings() {
                     </div>
 
                     {/* Location */}
-                    <div>
-                      <label className="block text-sm text-[#0D1B2A] mb-1.5" style={{ fontWeight: 500 }}>Location</label>
-                      <input
-                        value={form.location}
-                        onChange={e => setForm({...form, location: e.target.value})}
-                        placeholder="e.g. Dubai, UAE"
-                        className="w-full px-4 py-2.5 rounded-xl border border-[rgba(13,27,42,0.15)] bg-white text-[#0D1B2A] focus:outline-none focus:ring-2 focus:ring-[#C8962A]/30 focus:border-[#C8962A] transition-all text-sm"
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <SearchableSelect
+                        label="Country"
+                        value={selectedCountryCode}
+                        options={countryOptions}
+                        onChange={handleCountryChange}
+                        placeholder="Select Country..."
+                      />
+                      <SearchableSelect
+                        label="City"
+                        value={selectedCity}
+                        options={cityOptions}
+                        onChange={handleCityChange}
+                        placeholder="Select City..."
                       />
                     </div>
 
                     {/* Timezone */}
                     <div>
-                      <label className="block text-sm text-[#0D1B2A] mb-1.5" style={{ fontWeight: 500 }}>
-                        <Globe className="inline w-4 h-4 mr-1 text-[#9CA3AF]" />
-                        Timezone
-                      </label>
-                      <select
+                      <SearchableSelect
+                        label="Timezone"
                         value={form.timezone}
-                        onChange={e => setForm({...form, timezone: e.target.value})}
-                        className="w-full px-4 py-2.5 rounded-xl border border-[rgba(13,27,42,0.15)] bg-white text-[#0D1B2A] focus:outline-none focus:ring-2 focus:ring-[#C8962A]/30 focus:border-[#C8962A] transition-all text-sm"
-                      >
-                        {TIMEZONES.map(tz => (
-                          <option key={tz} value={tz}>{tz}</option>
-                        ))}
-                      </select>
+                        options={timezonesList}
+                        onChange={(tz) => setForm(prev => ({ ...prev, timezone: tz }))}
+                        placeholder="Select Timezone..."
+                        icon={<Globe className="inline w-4 h-4 mr-1 text-[#9CA3AF]" />}
+                      />
                       <p className="text-xs text-[#9CA3AF] mt-1">Session times will be displayed in this timezone</p>
                     </div>
 
@@ -563,3 +627,105 @@ function NotifRow({ label, desc, defaultOn }: { label: string; desc: string; def
     </div>
   );
 }
+
+function SearchableSelect({
+  label,
+  value,
+  options,
+  onChange,
+  placeholder = "Search...",
+  icon,
+}: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+  placeholder?: string;
+  icon?: React.ReactNode;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const filtered = options.filter(opt =>
+    opt.label.toLowerCase().includes(search.toLowerCase()) ||
+    opt.value.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const selectedOption = options.find(opt => opt.value === value);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  return (
+    <div className="relative" ref={containerRef}>
+      <label className="block text-sm text-[#0D1B2A] mb-1.5 font-medium flex items-center">
+        {icon}
+        {label}
+      </label>
+      <div
+        onClick={() => {
+          setIsOpen(!isOpen);
+          setSearch('');
+        }}
+        className="w-full px-4 py-2.5 rounded-xl border border-[rgba(13,27,42,0.15)] bg-white text-[#0D1B2A] focus:outline-none focus:ring-2 focus:ring-[#C8962A]/30 focus:border-[#C8962A] transition-all text-sm cursor-pointer flex justify-between items-center"
+      >
+        <span className="truncate">{selectedOption ? selectedOption.label : placeholder}</span>
+        <span className="text-[#9CA3AF] text-xs">▼</span>
+      </div>
+
+      {isOpen && (
+        <div className="absolute z-50 w-full mt-1 bg-white border border-[rgba(13,27,42,0.15)] rounded-xl shadow-lg max-h-60 overflow-y-auto">
+          <div className="p-2 border-b border-[rgba(13,27,42,0.06)] sticky top-0 bg-white z-10 flex gap-2">
+            <input
+              type="text"
+              autoFocus
+              placeholder="Type to search..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="w-full px-3 py-1.5 rounded-lg border border-[rgba(13,27,42,0.15)] focus:outline-none focus:border-[#C8962A] text-sm"
+              onClick={e => e.stopPropagation()}
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); setSearch(''); }}
+                className="text-xs text-[#9CA3AF] hover:text-[#0D1B2A] px-1"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <div className="py-1">
+            {filtered.length === 0 ? (
+              <div className="px-4 py-2 text-xs text-[#9CA3AF] text-center">No results found</div>
+            ) : (
+              filtered.map(opt => (
+                <div
+                  key={opt.value}
+                  onClick={() => {
+                    onChange(opt.value);
+                    setIsOpen(false);
+                    setSearch('');
+                  }}
+                  className={`px-4 py-2 text-sm hover:bg-[#F8F6F1] cursor-pointer ${opt.value === value ? 'bg-[#F8F6F1] text-[#C8962A]' : 'text-[#0D1B2A]'}`}
+                  style={{ fontWeight: opt.value === value ? 600 : 400 }}
+                >
+                  {opt.label}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

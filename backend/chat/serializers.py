@@ -26,6 +26,7 @@ class MessageSerializer(serializers.ModelSerializer):
 
 class ThreadSerializer(serializers.ModelSerializer):
     participantId = serializers.SerializerMethodField()
+    participantTeacherId = serializers.SerializerMethodField()
     participantName = serializers.SerializerMethodField()
     participantAvatar = serializers.SerializerMethodField()
     participantRole = serializers.SerializerMethodField()
@@ -38,7 +39,7 @@ class ThreadSerializer(serializers.ModelSerializer):
     class Meta:
         model = Thread
         fields = [
-            'id', 'participantId', 'participantName', 'participantAvatar', 'participantRole',
+            'id', 'participantId', 'participantTeacherId', 'participantName', 'participantAvatar', 'participantRole',
             'lastMessage', 'lastMessageTime', 'unreadCount', 'messages', 'totalMessages'
         ]
 
@@ -51,6 +52,12 @@ class ThreadSerializer(serializers.ModelSerializer):
     def get_participantId(self, obj):
         other = self.get_other_user(obj)
         return other.id
+
+    def get_participantTeacherId(self, obj):
+        other = self.get_other_user(obj)
+        if hasattr(other, 'teacher_profile'):
+            return other.teacher_profile.id
+        return None
 
     def get_participantName(self, obj):
         other = self.get_other_user(obj)

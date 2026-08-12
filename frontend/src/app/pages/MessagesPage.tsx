@@ -387,7 +387,7 @@ export function MessagesPage() {
                         <p className="text-[#9CA3AF] text-xs capitalize">{selectedConv.participantRole}</p>
                       </div>
                       {selectedConv.participantRole === 'teacher' && (
-                        <Link to={`/teacher/${selectedConv.participantId}`} className="ml-auto text-xs text-[#C8962A] hover:underline">
+                        <Link to={`/teacher/${selectedConv.participantTeacherId || selectedConv.participantId}`} className="ml-auto text-xs text-[#C8962A] hover:underline">
                           View Profile →
                         </Link>
                       )}

@@ -15,6 +15,7 @@ export interface Message {
 export interface Conversation {
   id: string;
   participantId: string;
+  participantTeacherId?: number | null;
   participantName: string;
   participantAvatar: string;
   participantRole: 'teacher' | 'student';
