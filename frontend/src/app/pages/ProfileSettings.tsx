@@ -682,7 +682,7 @@ function SearchableSelect({
       </div>
 
       {isOpen && (
-        <div className="absolute z-50 w-full mt-1 bg-white border border-[rgba(13,27,42,0.15)] rounded-xl shadow-lg max-h-60 overflow-y-auto">
+        <div className="absolute z-50 w-full mt-1 bg-white border border-[rgba(13,27,42,0.15)] rounded-xl shadow-lg overflow-y-auto" style={{ maxHeight: '260px' }}>
           <div className="p-2 border-b border-[rgba(13,27,42,0.06)] sticky top-0 bg-white z-10 flex gap-2">
             <input
               type="text"

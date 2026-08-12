@@ -118,8 +118,10 @@ class RegisterView(APIView):
 
         user = User.objects.create_user(username=username, email=email, password=password, first_name=first_name, last_name=last_name)
         timezone = data.get('timezone', 'Asia/Dubai')
-        valid_timezones = [choice[0] for choice in UserProfile.TIMEZONE_CHOICES]
-        if timezone not in valid_timezones:
+        from zoneinfo import ZoneInfo
+        try:
+            ZoneInfo(timezone)
+        except Exception:
             timezone = 'Asia/Dubai'
         profile = UserProfile.objects.create(user=user, timezone=timezone)
 

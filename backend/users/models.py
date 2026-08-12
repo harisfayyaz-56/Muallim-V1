@@ -31,7 +31,7 @@ class UserProfile(models.Model):
     bio = models.TextField(blank=True, null=True)
     profile_picture = models.ImageField(upload_to='profile_pictures/', blank=True, null=True)
     location = models.CharField(max_length=255, blank=True, null=True)
-    timezone = models.CharField(max_length=50, choices=TIMEZONE_CHOICES, default='Asia/Dubai')
+    timezone = models.CharField(max_length=50, default='Asia/Dubai')
     currency = models.CharField(max_length=3, default='AED', editable=False)
     email_verified = models.BooleanField(default=False)
     email_otp = models.CharField(max_length=6, blank=True, null=True)
