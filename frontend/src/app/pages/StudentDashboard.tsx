@@ -41,6 +41,7 @@ export function StudentDashboard() {
   const [totalBookingsCount, setTotalBookingsCount] = useState(0);
   const [completedSessionsCount, setCompletedSessionsCount] = useState(0);
   const [selectedSession, setSelectedSession] = useState<any | null>(null);
+  const [messagingUserLoading, setMessagingUserLoading] = useState(false);
   const [hoursLearned, setHoursLearned] = useState<string | number>(0);
   const [subjectsCount, setSubjectsCount] = useState(0);
   const [avgRating, setAvgRating] = useState<number>(0);
@@ -343,6 +344,21 @@ export function StudentDashboard() {
       setExtraError(err.message || 'Failed to pay overtime fee.');
     } finally {
       setIsProcessingExtra(false);
+    }
+  };
+  const handleMessageUser = async (targetId: string) => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    setMessagingUserLoading(true);
+    try {
+      const { startThread } = await import('../../api/chat');
+      const thread = await startThread(token, targetId);
+      window.location.href = `/messages?threadId=${thread.id}`;
+    } catch (err) {
+      console.error('Failed to start chat thread:', err);
+      showAlert('Error', 'Failed to start chat thread.');
+    } finally {
+      setMessagingUserLoading(false);
     }
   };
 
@@ -1145,7 +1161,23 @@ export function StudentDashboard() {
             </div>
 
             {/* Footer Actions */}
-            <div className="bg-[#F8F6F1] px-6 py-4 flex flex-wrap gap-2 justify-end border-t border-[rgba(13,27,42,0.06)]">
+            <div className="bg-[#F8F6F1] px-6 py-4 flex flex-wrap gap-2 justify-between border-t border-[rgba(13,27,42,0.06)]">
+              <div className="flex gap-2">
+                <Link
+                  to={`/teacher/${selectedSession.teacherId}`}
+                  className="px-4 py-2 bg-[#C8962A]/10 text-[#C8962A] hover:bg-[#C8962A]/20 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
+                  onClick={() => setSelectedSession(null)}
+                >
+                  View Profile
+                </Link>
+                <button
+                  onClick={() => handleMessageUser(selectedSession.teacherId)}
+                  disabled={messagingUserLoading}
+                  className="px-4 py-2 bg-[#0D1B2A] text-white hover:bg-[#1a2d45] rounded-xl text-xs font-bold transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                >
+                  {messagingUserLoading ? 'Connecting...' : 'Chat with Tutor'}
+                </button>
+              </div>
               <button
                 onClick={() => setSelectedSession(null)}
                 className="px-4 py-2 bg-white hover:bg-gray-100 text-[#0D1B2A] border border-gray-200 rounded-xl text-xs font-bold transition-colors"
