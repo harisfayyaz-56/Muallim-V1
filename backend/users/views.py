@@ -46,6 +46,39 @@ class UserProfileViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(profile, context={'request': request})
         return Response(serializer.data)
 
+    @action(detail=True, methods=['get'], url_path='public', permission_classes=[IsAuthenticated])
+    def public_profile(self, request, pk=None):
+        """Get public profile information of any user"""
+        try:
+            profile = UserProfile.objects.get(user_id=pk)
+            student_data = {}
+            from users.models import Student
+            try:
+                student = Student.objects.get(user_id=pk)
+                student_data = {
+                    'grade_level': student.grade_level,
+                    'learning_goals': student.learning_goals,
+                    'preferred_subjects': student.preferred_subjects,
+                    'languages': student.languages,
+                }
+            except Student.DoesNotExist:
+                pass
+
+            data = {
+                'id': profile.user.id,
+                'name': profile.user.get_full_name() or profile.user.username,
+                'email': profile.user.email,
+                'avatar': request.build_absolute_uri(profile.profile_picture.url) if profile.profile_picture else None,
+                'bio': profile.bio,
+                'location': profile.location,
+                'timezone': profile.timezone,
+                'user_type': profile.user_type,
+                'student_profile': student_data if student_data else None
+            }
+            return Response(data, status=status.HTTP_200_OK)
+        except UserProfile.DoesNotExist:
+            return Response({'detail': 'Profile not found'}, status=status.HTTP_404_NOT_FOUND)
+
     @action(detail=False, methods=['patch'], permission_classes=[IsAuthenticated])
     def timezone(self, request):
         """Update user's timezone"""
