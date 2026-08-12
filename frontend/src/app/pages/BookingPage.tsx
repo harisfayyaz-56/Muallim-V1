@@ -114,6 +114,28 @@ export function BookingPage() {
   const [paying, setPaying] = useState(false);
   const [sessionDurations, setSessionDurations] = useState<('30' | '60')[]>(['30', '60']);
   const [createdBooking, setCreatedBooking] = useState<any | null>(null);
+  const [messagingLoading, setMessagingLoading] = useState(false);
+
+  const handleMessageTeacher = async () => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) {
+      navigate('/login');
+      return;
+    }
+    if (!teacher || !teacher.id) return;
+
+    setMessagingLoading(true);
+    try {
+      const { startThread } = await import('../../api/chat');
+      const thread = await startThread(token, String(teacher.id));
+      navigate(`/messages?threadId=${thread.id}`);
+    } catch (err) {
+      console.error('Failed to start chat thread after booking:', err);
+      navigate('/messages');
+    } finally {
+      setMessagingLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!teacherId) return;
@@ -396,9 +418,19 @@ export function BookingPage() {
               <Link to="/dashboard" className="w-full py-3 bg-[#0D1B2A] text-white rounded-xl text-sm hover:bg-[#1a2d45] transition-colors" style={{ fontWeight: 600 }}>
                 Go to My Dashboard
               </Link>
-              <Link to="/messages" className="w-full py-3 border border-[rgba(13,27,42,0.15)] text-[#0D1B2A] rounded-xl text-sm hover:bg-[#F8F6F1] transition-colors">
-                Message {teacher.name.split(' ')[0]}
-              </Link>
+              <button
+                onClick={handleMessageTeacher}
+                disabled={messagingLoading}
+                className="w-full py-3 border border-[rgba(13,27,42,0.15)] text-[#0D1B2A] rounded-xl text-sm hover:bg-[#F8F6F1] transition-colors flex items-center justify-center gap-2"
+              >
+                {messagingLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" /> Starting Chat...
+                  </>
+                ) : (
+                  `Message ${teacher.name.split(' ')[0]}`
+                )}
+              </button>
             </div>
           </div>
         </div>
