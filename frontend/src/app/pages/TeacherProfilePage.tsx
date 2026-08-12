@@ -357,7 +357,7 @@ export function TeacherProfilePage() {
                     </div>
                     <div className="flex items-center gap-1.5 text-[#9CA3AF] text-sm">
                       <MapPin className="w-4 h-4" />
-                      {teacher.location}
+                      {teacher.location} ({teacherTimezone} - {getTimezoneAbbr(teacherTimezone)})
                     </div>
                     <div className="flex items-center gap-1.5 text-[#9CA3AF] text-sm">
                       <Globe className="w-4 h-4" />
@@ -558,10 +558,7 @@ export function TeacherProfilePage() {
                   Weekly Schedule
                 </h3>
                 <p className="text-[#9CA3AF] text-sm mb-6">
-                  Times shown in your timezone ({getTimezoneAbbr(viewerTimezone)})
-                  {viewerTimezone !== teacherTimezone && (
-                    <span> · Teacher is in {getTimezoneAbbr(teacherTimezone)}</span>
-                  )}
+                  Times shown in your timezone ({viewerTimezone} - {getTimezoneAbbr(viewerTimezone)}) • Teacher is in {teacherTimezone} - {getTimezoneAbbr(teacherTimezone)}
                 </p>
 
                 {/* Day Selector */}

@@ -473,7 +473,7 @@ export function BookingPage() {
                 <div className="bg-white rounded-2xl border border-[rgba(13,27,42,0.06)] p-5">
                   <h3 style={{ fontFamily: 'Fraunces, serif', fontWeight: 600, color: '#0D1B2A' }} className="mb-2">Booking Info</h3>
                   <p className="text-xs text-[#9CA3AF]">
-                    Times shown in your timezone ({getTimezoneAbbr(viewerTimezone)})
+                    Times shown in your timezone ({viewerTimezone} - {getTimezoneAbbr(viewerTimezone)}) • Teacher is in {teacherTimezone} - {getTimezoneAbbr(teacherTimezone)}
                   </p>
                 </div>
 
