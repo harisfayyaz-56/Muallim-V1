@@ -253,8 +253,8 @@ export function ProfileSettings() {
             {/* Content */}
             <div className="flex-1 min-w-0">
               {activeSection === 'profile' && (
-                <div className="bg-white rounded-2xl border border-[rgba(13,27,42,0.06)] overflow-hidden">
-                  <div className="px-6 py-5 border-b border-[rgba(13,27,42,0.06)]">
+                <div className="bg-white rounded-2xl border border-[rgba(13,27,42,0.06)]">
+                  <div className="px-6 py-5 border-b border-[rgba(13,27,42,0.06)] rounded-t-2xl">
                     <h2 style={{ fontFamily: 'Fraunces, serif', fontWeight: 600, fontSize: '1.1rem', color: '#0D1B2A' }}>
                       Personal Information
                     </h2>
@@ -366,7 +366,7 @@ export function ProfileSettings() {
                     )}
                   </div>
 
-                  <div className="px-6 py-4 bg-[#F8F6F1] border-t border-[rgba(13,27,42,0.06)] flex items-center justify-between">
+                  <div className="px-6 py-4 bg-[#F8F6F1] border-t border-[rgba(13,27,42,0.06)] flex items-center justify-between rounded-b-2xl">
                     <p className="text-[#9CA3AF] text-xs">Changes are saved immediately</p>
                     <button
                       onClick={handleSave}
