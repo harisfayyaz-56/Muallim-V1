@@ -547,3 +547,22 @@ export const deleteAccount = async (token: string): Promise<{ detail: string }> 
 
   return response.json();
 };
+
+/**
+ * Get public profile of another user
+ */
+export const getPublicProfile = async (token: string, userId: string): Promise<any> => {
+  const response = await fetch(`${API_BASE}/profile/${userId}/public/`, {
+    method: 'GET',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to fetch public profile');
+  }
+
+  return response.json();
+};
