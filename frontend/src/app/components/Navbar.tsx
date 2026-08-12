@@ -56,12 +56,19 @@ export function Navbar({ isLoggedIn = false, isTeacher = false }: { isLoggedIn?:
   const hasTeacherProfile = isTeacher || profile?.user_type === 'both' || profile?.user_type === 'teacher' || profile?.has_teacher_profile;
   const teacherTargetUrl = hasTeacherProfile ? '/teacher-dashboard' : '/settings/teacher';
 
+  const getLogoTarget = () => {
+    if (!isLoggedInState) return '/';
+    if (profile?.is_superuser || profile?.is_staff) return '/admin-dashboard';
+    if (isTeacherMode || profile?.user_type === 'teacher') return '/teacher-dashboard';
+    return '/dashboard';
+  };
+
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 bg-white border-b border-[rgba(13,27,42,0.08)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
-          <Link to="/" className="flex items-center gap-2 group">
+          <Link to={getLogoTarget()} className="flex items-center gap-2 group">
             <div className="w-8 h-8 bg-[#0D1B2A] rounded-lg flex items-center justify-center group-hover:bg-[#C8962A] transition-colors duration-200">
               <BookOpen className="w-4 h-4 text-white" />
             </div>
