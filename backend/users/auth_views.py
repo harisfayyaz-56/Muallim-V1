@@ -406,22 +406,28 @@ class PasswordResetRequestView(APIView):
         try:
             user = User.objects.get(email__iexact=email)
         except User.DoesNotExist:
-            return Response({'detail': 'If the email exists, a reset link will be sent.'}, status=status.HTTP_200_OK)
+            # Consistent with standard behavior: don't reveal if user exists
+            return Response({'detail': 'If the email exists, a password reset code will be sent.'}, status=status.HTTP_200_OK)
 
-        token = default_token_generator.make_token(user)
-        uid = urlsafe_base64_encode(force_bytes(user.pk))
-        frontend_domain = os.environ.get('FRONTEND_DOMAIN', 'http://localhost:3000')
-        reset_url = f"{frontend_domain}/reset-password?uid={uid}&token={token}"
+        # Generate OTP
+        from django.utils.crypto import get_random_string
+        from django.utils import timezone as django_timezone
+        otp = get_random_string(length=6, allowed_chars='0123456789')
+        
+        profile, _ = UserProfile.objects.get_or_create(user=user)
+        profile.email_otp = otp
+        profile.otp_created_at = django_timezone.now()
+        profile.save()
 
         html_message = f"""
         <html>
             <body>
                 <h2>Reset your Muallim Password</h2>
-                <p>You requested a password reset. Click the link below to set a new password:</p>
-                <a href="{reset_url}" style="padding: 10px 20px; background-color: #C8962A; color: white; text-decoration: none; border-radius: 5px;">
-                    Reset Password
-                </a>
-                <p>Or copy this link: {reset_url}</p>
+                <p>You requested a password reset. Please enter the verification code below on the password reset screen:</p>
+                <div style="font-size: 24px; font-weight: bold; letter-spacing: 4px; padding: 10px 15px; background-color: #f1f1f1; display: inline-block; border-radius: 5px; color: #0D1B2A; margin: 10px 0;">
+                    {otp}
+                </div>
+                <p>This code will expire in 24 hours.</p>
                 <p>If you did not request this, you can safely ignore this email.</p>
                 <p>Best regards,<br>Muallim Team</p>
             </body>
@@ -431,7 +437,7 @@ class PasswordResetRequestView(APIView):
         try:
             send_mail(
                 subject='Reset your Muallim Password',
-                message=f'Reset your password here: {reset_url}',
+                message=f'Your Muallim password reset code is: {otp}',
                 from_email=None,
                 recipient_list=[email],
                 html_message=html_message,
@@ -440,32 +446,77 @@ class PasswordResetRequestView(APIView):
         except Exception as mail_err:
             print(f"Error sending password reset email: {str(mail_err)}")
 
-        resp_data = {'detail': 'If the email exists, a reset link will be sent.'}
+        resp_data = {'detail': 'If the email exists, a password reset code will be sent.'}
+        if settings.DEBUG:
+            resp_data['otp'] = otp
         return Response(resp_data, status=status.HTTP_200_OK)
+
+
+class PasswordResetVerifyView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        email = request.data.get('email')
+        otp = request.data.get('otp')
+        if not email or not otp:
+            return Response({'detail': 'Email and code are required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        email = email.strip().lower()
+        otp = otp.strip()
+
+        try:
+            user = User.objects.get(email__iexact=email)
+            profile = user.profile
+        except Exception:
+            return Response({'detail': 'Invalid email or code'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not profile.email_otp or profile.email_otp != otp:
+            return Response({'detail': 'Invalid verification code'}, status=status.HTTP_400_BAD_REQUEST)
+
+        from django.utils import timezone as django_timezone
+        from datetime import timedelta
+        if profile.otp_created_at and django_timezone.now() > profile.otp_created_at + timedelta(hours=24):
+            return Response({'detail': 'Verification code has expired'}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response({'detail': 'Code verified successfully'}, status=status.HTTP_200_OK)
 
 
 class PasswordResetConfirmView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        uidb64 = request.data.get('uid')
-        token = request.data.get('token')
+        email = request.data.get('email')
+        otp = request.data.get('otp')
         new_password = request.data.get('new_password')
-        if not uidb64 or not token or not new_password:
-            return Response({'detail': 'uid, token and new_password are required'}, status=status.HTTP_400_BAD_REQUEST)
+        if not email or not otp or not new_password:
+            return Response({'detail': 'email, otp and new_password are required'}, status=status.HTTP_400_BAD_REQUEST)
         if len(new_password) < 8:
             return Response({'detail': 'Password must be at least 8 characters long'}, status=status.HTTP_400_BAD_REQUEST)
-        try:
-            uid = force_str(urlsafe_base64_decode(uidb64))
-            user = User.objects.get(pk=uid)
-        except Exception:
-            return Response({'detail': 'Invalid link'}, status=status.HTTP_400_BAD_REQUEST)
 
-        if default_token_generator.check_token(user, token):
-            user.set_password(new_password)
-            user.save()
-            return Response({'detail': 'Password has been reset'}, status=status.HTTP_200_OK)
-        return Response({'detail': 'Invalid or expired token'}, status=status.HTTP_400_BAD_REQUEST)
+        email = email.strip().lower()
+        otp = otp.strip()
+
+        try:
+            user = User.objects.get(email__iexact=email)
+            profile = user.profile
+        except Exception:
+            return Response({'detail': 'Invalid email or code'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not profile.email_otp or profile.email_otp != otp:
+            return Response({'detail': 'Invalid verification code'}, status=status.HTTP_400_BAD_REQUEST)
+
+        from django.utils import timezone as django_timezone
+        from datetime import timedelta
+        if profile.otp_created_at and django_timezone.now() > profile.otp_created_at + timedelta(hours=24):
+            return Response({'detail': 'Verification code has expired'}, status=status.HTTP_400_BAD_REQUEST)
+
+        user.set_password(new_password)
+        user.save()
+
+        profile.email_otp = None
+        profile.save(update_fields=['email_otp'])
+
+        return Response({'detail': 'Password has been reset'}, status=status.HTTP_200_OK)
 
 
 class GoogleAuthView(APIView):

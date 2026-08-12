@@ -1,24 +1,44 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
-import { BookOpen, ArrowLeft, Mail } from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
+import { BookOpen, ArrowLeft, Mail, KeyRound } from 'lucide-react';
 import * as authAPI from '../../api/auth';
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
-  const [submitted, setSubmitted] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [step, setStep] = useState<'email' | 'otp'>('email');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const navigate = useNavigate();
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
 
     try {
-      await authAPI.passwordResetRequest({ email });
-      setSubmitted(true);
+      const response = await authAPI.passwordResetRequest({ email });
+      if (response && response.otp) {
+        console.log('DEBUG OTP:', response.otp);
+      }
+      setStep('otp');
     } catch (err: any) {
-      setError(err.message || 'Failed to send reset link');
+      setError(err.message || 'Failed to send verification code');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+
+    try {
+      await authAPI.passwordResetVerifyOtp(email, otp);
+      navigate(`/reset-password?email=${encodeURIComponent(email)}&otp=${encodeURIComponent(otp)}`);
+    } catch (err: any) {
+      setError(err.message || 'Invalid or expired code');
     } finally {
       setLoading(false);
     }
@@ -37,7 +57,7 @@ export function ForgotPasswordPage() {
             </span>
           </Link>
 
-          {!submitted ? (
+          {step === 'email' ? (
             <>
               <div className="mb-8">
                 <div className="w-12 h-12 bg-[#F8F6F1] rounded-xl flex items-center justify-center mb-4">
@@ -47,13 +67,13 @@ export function ForgotPasswordPage() {
                   Reset your password
                 </h1>
                 <p className="text-[#6B7280] mt-2 text-sm leading-relaxed">
-                  Enter your email and we'll send you a link to reset your password.
+                  Enter your email address and we'll send you a 6-digit OTP code to verify your request.
                 </p>
               </div>
 
               {error && <div className="mb-4 p-3 bg-red-100 border border-red-300 text-red-800 rounded-lg text-sm">{error}</div>}
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSendOtp} className="space-y-4">
                 <div>
                   <label className="block text-sm text-[#0D1B2A] mb-1.5" style={{ fontWeight: 500 }}>
                     Email address
@@ -74,28 +94,59 @@ export function ForgotPasswordPage() {
                   disabled={loading}
                   className="w-full bg-[#C8962A] hover:bg-[#B07F1F] text-white px-4 py-3 rounded-xl transition-colors duration-150 font-semibold disabled:opacity-50"
                 >
-                  {loading ? 'Sending...' : 'Send Reset Link'}
+                  {loading ? 'Sending...' : 'Send Verification Code'}
                 </button>
               </form>
             </>
           ) : (
-            <div className="text-center py-4">
-              <div className="w-16 h-16 bg-emerald-100 rounded-2xl flex items-center justify-center mx-auto mb-6">
-                <Mail className="w-8 h-8 text-emerald-600" />
+            <>
+              <div className="mb-8">
+                <div className="w-12 h-12 bg-[#F8F6F1] rounded-xl flex items-center justify-center mb-4">
+                  <KeyRound className="w-6 h-6 text-[#C8962A]" />
+                </div>
+                <h1 style={{ fontFamily: 'Fraunces, serif', fontWeight: 700, fontSize: '1.75rem', color: '#0D1B2A' }}>
+                  Enter verification code
+                </h1>
+                <p className="text-[#6B7280] mt-2 text-sm leading-relaxed">
+                  We've sent a 6-digit verification code to <strong className="text-[#0D1B2A]">{email}</strong>.
+                </p>
               </div>
-              <h2 style={{ fontFamily: 'Fraunces, serif', fontWeight: 700, fontSize: '1.5rem', color: '#0D1B2A' }}>
-                Check your inbox
-              </h2>
-              <p className="text-[#6B7280] mt-2 text-sm leading-relaxed">
-                We've sent a password reset link to <strong className="text-[#0D1B2A]">{email}</strong>. The link will expire in 30 minutes.
-              </p>
-              <p className="text-[#9CA3AF] text-xs mt-4">
-                Didn't receive it?{' '}
-                <button onClick={() => setSubmitted(false)} className="text-[#C8962A] hover:underline">
-                  Try again
+
+              {error && <div className="mb-4 p-3 bg-red-100 border border-red-300 text-red-800 rounded-lg text-sm">{error}</div>}
+
+              <form onSubmit={handleVerifyOtp} className="space-y-4">
+                <div>
+                  <label className="block text-sm text-[#0D1B2A] mb-1.5" style={{ fontWeight: 500 }}>
+                    Verification Code (OTP)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    value={otp}
+                    onChange={e => setOtp(e.target.value.replace(/\D/g, ''))}
+                    placeholder="Enter 6-digit code"
+                    disabled={loading}
+                    required
+                    className="w-full px-4 py-3 rounded-xl border border-[rgba(13,27,42,0.15)] bg-white text-[#0D1B2A] placeholder-[#9CA3AF] tracking-[0.2em] text-center font-bold text-lg focus:outline-none focus:ring-2 focus:ring-[#C8962A]/30 focus:border-[#C8962A] transition-all disabled:opacity-50"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full bg-[#C8962A] hover:bg-[#B07F1F] text-white px-4 py-3 rounded-xl transition-colors duration-150 font-semibold disabled:opacity-50"
+                >
+                  {loading ? 'Verifying...' : 'Verify Code'}
                 </button>
-              </p>
-            </div>
+
+                <p className="text-center text-xs text-[#9CA3AF] mt-4">
+                  Didn't receive it?{' '}
+                  <button type="button" onClick={() => setStep('email')} className="text-[#C8962A] hover:underline">
+                    Request new code
+                  </button>
+                </p>
+              </form>
+            </>
           )}
 
           <div className="mt-6 pt-6 border-t border-[rgba(13,27,42,0.08)]">

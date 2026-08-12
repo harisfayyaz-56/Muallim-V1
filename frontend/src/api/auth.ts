@@ -31,10 +31,9 @@ export interface PasswordResetPayload {
 }
 
 export interface PasswordResetConfirmPayload {
-  uid: string;
-  token: string;
+  email: string;
+  otp: string;
   new_password: string;
-  new_password2: string;
 }
 
 // Helper to handle bad response parsing robustly
@@ -142,6 +141,19 @@ export async function passwordResetRequest(payload: PasswordResetPayload) {
   });
   if (!res.ok) {
     await handleError(res, 'Password reset request failed');
+  }
+  return res.json();
+}
+
+// Verify password reset OTP
+export async function passwordResetVerifyOtp(email: string, otp: string) {
+  const res = await fetch(`${API_URL}/auth/password-reset-verify/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, otp }),
+  });
+  if (!res.ok) {
+    await handleError(res, 'Invalid or expired code');
   }
   return res.json();
 }

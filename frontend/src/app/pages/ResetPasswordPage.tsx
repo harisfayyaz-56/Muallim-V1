@@ -14,8 +14,17 @@ export function ResetPasswordPage() {
   const [success, setSuccess] = useState(false);
   const navigate = useNavigate();
 
-  const uid = searchParams.get('uid');
-  const token = searchParams.get('token');
+  const email = searchParams.get('email');
+  const otp = searchParams.get('otp');
+
+  const passwordValidation = {
+    length: newPassword.length >= 8,
+    uppercase: /[A-Z]/.test(newPassword),
+    lowercase: /[a-z]/.test(newPassword),
+    special: /[^A-Za-z0-9]/.test(newPassword),
+  };
+
+  const passwordsMatch = newPassword === confirmPassword;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -27,23 +36,22 @@ export function ResetPasswordPage() {
       return;
     }
 
-    if (newPassword !== confirmPassword) {
+    if (!passwordsMatch) {
       setError('Passwords do not match');
       return;
     }
 
-    if (!uid || !token) {
-      setError('Invalid reset link');
+    if (!email || !otp) {
+      setError('Invalid request. Missing email or verification code.');
       return;
     }
 
     setLoading(true);
     try {
       await authAPI.passwordResetConfirm({
-        uid,
-        token,
+        email,
+        otp,
         new_password: newPassword,
-        new_password2: confirmPassword,
       });
       setSuccess(true);
       setTimeout(() => navigate('/login'), 2000);
@@ -60,7 +68,7 @@ export function ResetPasswordPage() {
         <div className="w-full max-w-md">
           <div className="bg-white rounded-2xl shadow-sm border border-[rgba(13,27,42,0.08)] p-8 text-center">
             <div className="w-16 h-16 bg-emerald-100 rounded-2xl flex items-center justify-center mx-auto mb-6">
-              <span className="text-2xl">✓</span>
+              <span className="text-2xl text-emerald-600 font-bold">✓</span>
             </div>
             <h1 style={{ fontFamily: 'Fraunces, serif', fontWeight: 700, fontSize: '1.5rem', color: '#0D1B2A' }}>
               Password reset successfully
@@ -98,9 +106,9 @@ export function ResetPasswordPage() {
 
           {error && <div className="mb-4 p-3 bg-red-100 border border-red-300 text-red-800 rounded-lg text-sm">{error}</div>}
 
-          {!uid || !token ? (
+          {!email || !otp ? (
             <div className="bg-red-100 border border-red-300 p-4 rounded-lg text-sm text-red-800">
-              Invalid reset link. Please request a new password reset.
+              Invalid reset request. Please request a new password reset code.
             </div>
           ) : (
             <form className="space-y-4" onSubmit={handleSubmit}>
@@ -126,12 +134,51 @@ export function ResetPasswordPage() {
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+
+                {newPassword && (
+                  <div className="mt-2 space-y-1 bg-[#F8F6F1] p-3 rounded-lg border border-[rgba(13,27,42,0.06)]">
+                    <p className="text-xs font-semibold text-[#0D1B2A] mb-1">Password requirements:</p>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <span className={passwordValidation.length ? "text-emerald-600 font-bold" : "text-gray-400"}>
+                          {passwordValidation.length ? "✓" : "•"}
+                        </span>
+                        <span className={passwordValidation.length ? "text-emerald-700 font-medium" : "text-gray-500"}>Min 8 characters</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <span className={passwordValidation.uppercase ? "text-emerald-600 font-bold" : "text-gray-400"}>
+                          {passwordValidation.uppercase ? "✓" : "•"}
+                        </span>
+                        <span className={passwordValidation.uppercase ? "text-emerald-700 font-medium" : "text-gray-500"}>1 Uppercase letter</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <span className={passwordValidation.lowercase ? "text-emerald-600 font-bold" : "text-gray-400"}>
+                          {passwordValidation.lowercase ? "✓" : "•"}
+                        </span>
+                        <span className={passwordValidation.lowercase ? "text-emerald-700 font-medium" : "text-gray-500"}>1 Lowercase letter</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <span className={passwordValidation.special ? "text-emerald-600 font-bold" : "text-gray-400"}>
+                          {passwordValidation.special ? "✓" : "•"}
+                        </span>
+                        <span className={passwordValidation.special ? "text-emerald-700 font-medium" : "text-gray-500"}>1 Special character</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div>
-                <label className="block text-sm text-[#0D1B2A] mb-1.5" style={{ fontWeight: 500 }}>
-                  Confirm password
-                </label>
+                <div className="flex justify-between items-center mb-1.5">
+                  <label className="block text-sm text-[#0D1B2A]" style={{ fontWeight: 500 }}>
+                    Confirm password
+                  </label>
+                  {confirmPassword && !passwordsMatch && (
+                    <span className="text-xs text-red-600 font-medium">
+                      Passwords do not match
+                    </span>
+                  )}
+                </div>
                 <input
                   type={showPassword ? 'text' : 'password'}
                   value={confirmPassword}
