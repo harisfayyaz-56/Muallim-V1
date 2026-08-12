@@ -27,6 +27,9 @@ export function TeacherDashboard() {
   const [earningsThisMonth, setEarningsThisMonth] = useState<string | number>(0);
   const [lessonsCompleted, setLessonsCompleted] = useState(0);
   const [selectedSession, setSelectedSession] = useState<any | null>(null);
+  const [messagingUserLoading, setMessagingUserLoading] = useState(false);
+  const [viewingStudentProfile, setViewingStudentProfile] = useState<any | null>(null);
+  const [studentProfileLoading, setStudentProfileLoading] = useState(false);
   const [reputationScore, setReputationScore] = useState(100);
   const [teacherRating, setTeacherRating] = useState('5.0');
   const [upcomingCount, setUpcomingCount] = useState(0);
@@ -103,6 +106,7 @@ export function TeacherDashboard() {
           teacherId: String(b.teacher_id_read || b.teacher_id),
           teacherName: b.teacher_name,
           teacherAvatar: b.teacher_avatar || defaultAvatar,
+          studentId: String(b.student_id),
           studentName: b.student_name,
           studentAvatar: b.student_avatar || defaultAvatar,
           subject: b.subject,
@@ -166,6 +170,37 @@ export function TeacherDashboard() {
       });
     } catch (err) {
       console.error('TeacherDashboard failed to load bookings:', err);
+    }
+  };
+
+  const handleMessageUser = async (targetId: string) => {
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    setMessagingUserLoading(true);
+    try {
+      const { startThread } = await import('../../api/chat');
+      const thread = await startThread(token, targetId);
+      window.location.href = `/messages?threadId=${thread.id}`;
+    } catch (err) {
+      console.error('Failed to start chat thread:', err);
+      showAlert('Error', 'Failed to start chat thread.');
+    } finally {
+      setMessagingUserLoading(false);
+    }
+  };
+  const handleViewStudentProfile = async (studentId: string) => {
+    setStudentProfileLoading(true);
+    const token = localStorage.getItem('muallim_access_token');
+    if (!token) return;
+    try {
+      const { getPublicProfile } = await import('../../api/profile');
+      const profile = await getPublicProfile(token, studentId);
+      setViewingStudentProfile(profile);
+    } catch (err) {
+      console.error('Failed to fetch student profile:', err);
+      showAlert('Error', 'Failed to load student profile details.');
+    } finally {
+      setStudentProfileLoading(false);
     }
   };
 
@@ -1232,7 +1267,21 @@ export function TeacherDashboard() {
 
             {/* Footer Actions */}
             <div className="bg-[#F8F6F1] px-6 py-4 flex flex-wrap gap-2 justify-between border-t border-[rgba(13,27,42,0.06)]">
-              <div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => handleViewStudentProfile(selectedSession.studentId)}
+                  disabled={studentProfileLoading}
+                  className="px-4 py-2 bg-[#C8962A]/10 text-[#C8962A] hover:bg-[#C8962A]/20 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
+                >
+                  {studentProfileLoading ? 'Loading...' : 'View Profile'}
+                </button>
+                <button
+                  onClick={() => handleMessageUser(selectedSession.studentId)}
+                  disabled={messagingUserLoading}
+                  className="px-4 py-2 bg-[#0D1B2A] text-white hover:bg-[#1a2d45] rounded-xl text-xs font-bold transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                >
+                  {messagingUserLoading ? 'Connecting...' : 'Chat with Student'}
+                </button>
                 {['approved', 'confirmed'].includes(selectedSession.realStatus) && (
                   <button
                     onClick={() => handleCancelBooking(Number(selectedSession.id))}
@@ -1301,6 +1350,106 @@ export function TeacherDashboard() {
                   </>
                 )}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {viewingStudentProfile && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#0D1B2A]/40 backdrop-blur-sm">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden border border-[rgba(13,27,42,0.06)] animate-in fade-in zoom-in-95 duration-200">
+            {/* Header */}
+            <div className="bg-[#0D1B2A] text-white p-6 relative">
+              <button
+                onClick={() => setViewingStudentProfile(null)}
+                className="absolute top-4 right-4 text-white/70 hover:text-white transition-colors"
+                aria-label="Close profile"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <div className="flex items-center gap-4">
+                <img
+                  src={viewingStudentProfile.avatar || defaultAvatar}
+                  alt={viewingStudentProfile.name}
+                  className="w-14 h-14 rounded-xl object-cover border border-white/20"
+                />
+                <div>
+                  <h3 className="font-semibold text-lg" style={{ fontFamily: 'Fraunces, serif' }}>
+                    {viewingStudentProfile.name}
+                  </h3>
+                  <p className="text-white/70 text-xs mt-0.5">{viewingStudentProfile.email}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Content */}
+            <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
+              {viewingStudentProfile.bio && (
+                <div className="space-y-1">
+                  <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Bio</span>
+                  <p className="text-[#0D1B2A] text-xs leading-relaxed">{viewingStudentProfile.bio}</p>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Location</span>
+                <p className="text-[#0D1B2A] text-xs font-semibold">{viewingStudentProfile.location || 'Not provided'}</p>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Timezone</span>
+                <p className="text-[#0D1B2A] text-xs font-semibold">{viewingStudentProfile.timezone}</p>
+              </div>
+
+              {viewingStudentProfile.student_profile ? (
+                <div className="space-y-3 pt-3 border-t border-[rgba(13,27,42,0.06)]">
+                  {viewingStudentProfile.student_profile.grade_level && (
+                    <div className="space-y-1">
+                      <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Grade Level</span>
+                      <p className="text-[#0D1B2A] text-xs font-semibold">{viewingStudentProfile.student_profile.grade_level}</p>
+                    </div>
+                  )}
+
+                  {viewingStudentProfile.student_profile.learning_goals && (
+                    <div className="space-y-1">
+                      <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Learning Goals</span>
+                      <p className="text-[#0D1B2A] text-xs leading-relaxed whitespace-pre-line">{viewingStudentProfile.student_profile.learning_goals}</p>
+                    </div>
+                  )}
+
+                  {viewingStudentProfile.student_profile.preferred_subjects && (
+                    <div className="space-y-1">
+                      <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Preferred Subjects</span>
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {viewingStudentProfile.student_profile.preferred_subjects.split(',').map((subj: string) => (
+                          <span key={subj} className="px-2.5 py-1 bg-[#F8F6F1] border border-[rgba(13,27,42,0.06)] text-[#0D1B2A] text-[10px] rounded-lg font-medium">
+                            {subj.trim()}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {viewingStudentProfile.student_profile.languages && (
+                    <div className="space-y-1">
+                      <span className="text-[#9CA3AF] text-[9px] uppercase font-bold tracking-wider block">Languages</span>
+                      <p className="text-[#0D1B2A] text-xs">{viewingStudentProfile.student_profile.languages}</p>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[#9CA3AF] text-xs italic pt-3 border-t border-[rgba(13,27,42,0.06)]">No student goals or subjects configured yet.</p>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="bg-[#F8F6F1] px-6 py-4 flex justify-end border-t border-[rgba(13,27,42,0.06)]">
+              <button
+                onClick={() => setViewingStudentProfile(null)}
+                className="px-4 py-2 bg-white hover:bg-gray-100 text-[#0D1B2A] border border-gray-200 rounded-xl text-xs font-bold transition-colors"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>
