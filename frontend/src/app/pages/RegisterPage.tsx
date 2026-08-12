@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Eye, EyeOff, BookOpen } from 'lucide-react';
 import { GoogleLogin } from '@react-oauth/google';
@@ -11,15 +11,32 @@ export function RegisterPage() {
   const [form, setForm] = useState({ email: '', password: '', password2: '', first_name: '', last_name: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { googleLogin } = useAuth();
+  const { googleLogin, accessToken, user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+
+  const getRedirectTarget = (userData: any) => {
+    if (userData?.is_staff || userData?.is_superuser) {
+      return '/admin-dashboard';
+    }
+    if (userData?.user_type === 'teacher') {
+      return '/teacher-dashboard';
+    }
+    return '/dashboard';
+  };
+
+  // Redirect if already logged in
+  useEffect(() => {
+    if (!authLoading && accessToken && user) {
+      navigate(getRedirectTarget(user), { replace: true });
+    }
+  }, [accessToken, user, authLoading, navigate]);
 
   const handleGoogleSuccess = async (credentialResponse: any) => {
     setError('');
     setLoading(true);
     try {
-      await googleLogin(credentialResponse.credential);
-      navigate('/dashboard');
+      const result = await googleLogin(credentialResponse.credential);
+      navigate(getRedirectTarget(result), { replace: true });
     } catch (err: any) {
       setError(err.message || 'Google sign-up failed');
     } finally {

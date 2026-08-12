@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router';
 import { Menu, X, BookOpen, Bell, ChevronDown, LogOut, Settings, User, LayoutDashboard, GraduationCap } from 'lucide-react';
 import { getProfile } from '../../api/profile';
 import defaultAvatar from '@/assets/def_avatar.avif';
+import { useAuth } from '../context/AuthContext';
 
 const NAV_LINKS = [
   { label: 'Find Teachers', href: '/search' },
@@ -11,6 +12,7 @@ const NAV_LINKS = [
 ];
 
 export function Navbar({ isLoggedIn = false, isTeacher = false }: { isLoggedIn?: boolean; isTeacher?: boolean }) {
+  const { logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
@@ -163,9 +165,15 @@ export function Navbar({ isLoggedIn = false, isTeacher = false }: { isLoggedIn?:
                         <Settings className="w-4 h-4 text-[#6B7280]" /> Settings
                       </Link>
                       <div className="border-t border-[rgba(13,27,42,0.06)] my-1" />
-                      <Link to="/login" className="flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors" onClick={() => setProfileOpen(false)}>
+                      <button
+                        onClick={async () => {
+                          setProfileOpen(false);
+                          await logout();
+                        }}
+                        className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors text-left"
+                      >
                         <LogOut className="w-4 h-4" /> Sign Out
-                      </Link>
+                      </button>
                     </div>
                   )}
                 </div>
@@ -252,6 +260,15 @@ export function Navbar({ isLoggedIn = false, isTeacher = false }: { isLoggedIn?:
                 <Link to="/settings" className="px-4 py-2.5 text-sm text-[#0D1B2A] hover:bg-[#F8F6F1] rounded-lg flex items-center gap-2" onClick={() => setMobileOpen(false)}>
                   <Settings className="w-4 h-4" /> Settings
                 </Link>
+                <button
+                  onClick={async () => {
+                    setMobileOpen(false);
+                    await logout();
+                  }}
+                  className="px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 rounded-lg flex items-center gap-2 text-left"
+                >
+                  <LogOut className="w-4 h-4" /> Sign Out
+                </button>
               </>
             ) : (
               <>

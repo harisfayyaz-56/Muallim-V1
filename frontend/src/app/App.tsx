@@ -16,6 +16,7 @@ import { TeacherSettings } from './pages/TeacherSettings';
 import { BookingPage } from './pages/BookingPage';
 import { MessagesPage } from './pages/MessagesPage';
 import { AdminPanel } from './pages/AdminPanel';
+import { ProtectedRoute } from './components/ProtectedRoute';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || 'YOUR_GOOGLE_CLIENT_ID';
 
@@ -34,17 +35,17 @@ export default function App() {
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
-            <Route path="/dashboard" element={<StudentDashboard />} />
-            <Route path="/teacher-dashboard" element={<TeacherDashboard />} />
-            <Route path="/teacher_dashboard" element={<TeacherDashboard />} />
-            <Route path="/teacher dashboard" element={<TeacherDashboard />} />
-            <Route path="/teacher%20dashboard" element={<TeacherDashboard />} />
-            <Route path="/admin-dashboard" element={<AdminPanel />} />
-            <Route path="/admin" element={<AdminPanel />} />
-            <Route path="/settings" element={<ProfileSettings />} />
-            <Route path="/settings/teacher" element={<TeacherSettings />} />
-            <Route path="/book/:teacherId" element={<BookingPage />} />
-            <Route path="/messages" element={<MessagesPage />} />
+            <Route path="/dashboard" element={<ProtectedRoute><StudentDashboard /></ProtectedRoute>} />
+            <Route path="/teacher-dashboard" element={<ProtectedRoute requireTeacher><TeacherDashboard /></ProtectedRoute>} />
+            <Route path="/teacher_dashboard" element={<ProtectedRoute requireTeacher><TeacherDashboard /></ProtectedRoute>} />
+            <Route path="/teacher dashboard" element={<ProtectedRoute requireTeacher><TeacherDashboard /></ProtectedRoute>} />
+            <Route path="/teacher%20dashboard" element={<ProtectedRoute requireTeacher><TeacherDashboard /></ProtectedRoute>} />
+            <Route path="/admin-dashboard" element={<ProtectedRoute requireAdmin><AdminPanel /></ProtectedRoute>} />
+            <Route path="/admin" element={<ProtectedRoute requireAdmin><AdminPanel /></ProtectedRoute>} />
+            <Route path="/settings" element={<ProtectedRoute><ProfileSettings /></ProtectedRoute>} />
+            <Route path="/settings/teacher" element={<ProtectedRoute><TeacherSettings /></ProtectedRoute>} />
+            <Route path="/book/:teacherId" element={<ProtectedRoute><BookingPage /></ProtectedRoute>} />
+            <Route path="/messages" element={<ProtectedRoute><MessagesPage /></ProtectedRoute>} />
           </Routes>
         </BrowserRouter>
       </AuthProvider>

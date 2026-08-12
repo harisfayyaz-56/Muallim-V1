@@ -6,11 +6,14 @@ interface AuthContextType {
   accessToken: string | null;
   refreshToken: string | null;
   isAuthenticated: boolean;
+  user: any | null;
+  loading: boolean;
   login: (email: string, password: string) => Promise<any>;
   googleLogin: (idToken: string) => Promise<any>;
   logout: () => Promise<void>;
   setTokens: (access: string, refresh: string) => void;
   clearTokens: () => void;
+  fetchUserProfile: (token: string) => Promise<any>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -19,18 +22,10 @@ const STORAGE_KEY_ACCESS = 'muallim_access_token';
 const STORAGE_KEY_REFRESH = 'muallim_refresh_token';
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [accessToken, setAccessToken] = useState<string | null>(null);
-  const [refreshToken, setRefreshToken] = useState<string | null>(null);
-
-  // Load tokens from localStorage on mount
-  useEffect(() => {
-    const stored_access = localStorage.getItem(STORAGE_KEY_ACCESS);
-    const stored_refresh = localStorage.getItem(STORAGE_KEY_REFRESH);
-    if (stored_access) setAccessToken(stored_access);
-    if (stored_refresh) setRefreshToken(stored_refresh);
-  }, []);
-
-  const isAuthenticated = !!accessToken;
+  const [accessToken, setAccessToken] = useState<string | null>(() => localStorage.getItem(STORAGE_KEY_ACCESS));
+  const [refreshToken, setRefreshToken] = useState<string | null>(() => localStorage.getItem(STORAGE_KEY_REFRESH));
+  const [user, setUser] = useState<any | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
 
   const setTokens = (access: string, refresh: string) => {
     setAccessToken(access);
@@ -42,38 +37,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const clearTokens = () => {
     setAccessToken(null);
     setRefreshToken(null);
+    setUser(null);
     localStorage.removeItem(STORAGE_KEY_ACCESS);
     localStorage.removeItem(STORAGE_KEY_REFRESH);
   };
 
-  const login = async (email: string, password: string) => {
-    const response = await authAPI.login({ email, password });
-    setTokens(response.access, response.refresh);
-    // Fetch user profile to get admin status
+  const fetchUserProfile = async (token: string) => {
     try {
-      const userProfile = await getProfile(response.access);
+      const userProfile = await getProfile(token);
+      setUser(userProfile);
       return userProfile;
     } catch (error) {
       console.error('Error fetching profile:', error);
+      clearTokens();
       return null;
     }
+  };
+
+  // Load user profile on mount if token exists
+  useEffect(() => {
+    const stored_access = localStorage.getItem(STORAGE_KEY_ACCESS);
+    if (stored_access) {
+      (async () => {
+        setLoading(true);
+        await fetchUserProfile(stored_access);
+        setLoading(false);
+      })();
+    } else {
+      setLoading(false);
+    }
+  }, []);
+
+  const login = async (email: string, password: string) => {
+    const response = await authAPI.login({ email, password });
+    setTokens(response.access, response.refresh);
+    const profile = await fetchUserProfile(response.access);
+    return profile;
   };
 
   const googleLogin = async (idToken: string) => {
     const { DEFAULT_TIMEZONE } = await import('../../utils/preferences');
     const response = await authAPI.googleAuth(idToken, DEFAULT_TIMEZONE);
     setTokens(response.access, response.refresh);
-    // Fetch user profile to get admin status
-    try {
-      const userProfile = await getProfile(response.access);
-      return userProfile;
-    } catch (error) {
-      console.error('Error fetching profile:', error);
-      return null;
-    }
+    const profile = await fetchUserProfile(response.access);
+    return profile;
   };
 
   const logout = async () => {
+    sessionStorage.setItem('muallim_logging_out', 'true');
     if (refreshToken) {
       try {
         await authAPI.logout(refreshToken);
@@ -82,6 +93,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
     clearTokens();
+    window.location.href = '/login';
   };
 
   return (
@@ -90,11 +102,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         accessToken,
         refreshToken,
         isAuthenticated: !!accessToken,
+        user,
+        loading,
         login,
         googleLogin,
         logout,
         setTokens,
         clearTokens,
+        fetchUserProfile,
       }}
     >
       {children}

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useState, useEffect } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router';
 import { Eye, EyeOff, BookOpen, ShieldAlert, MailWarning } from 'lucide-react';
 import { GoogleLogin } from '@react-oauth/google';
 import { useAuth } from '../context/AuthContext';
@@ -11,10 +11,11 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [errorType, setErrorType] = useState<'suspended' | 'unverified' | 'generic'>('generic');
-  const [loading, setLoading] = useState(false);
+  const [loadingForm, setLoadingForm] = useState(false);
   const [resending, setResending] = useState(false);
-  const { login, googleLogin } = useAuth();
+  const { login, googleLogin, accessToken, user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const classifyError = (msg: string) => {
     const lower = msg.toLowerCase();
@@ -23,45 +24,57 @@ export function LoginPage() {
     return 'generic';
   };
 
+  const getRedirectTarget = (userData: any) => {
+    if (userData?.is_staff || userData?.is_superuser) {
+      return '/admin-dashboard';
+    }
+    if (userData?.user_type === 'teacher') {
+      return '/teacher-dashboard';
+    }
+    return '/dashboard';
+  };
+
+  // Redirect if already logged in
+  useEffect(() => {
+    if (!authLoading && accessToken && user) {
+      const from = (location.state as any)?.from || getRedirectTarget(user);
+      navigate(from, { replace: true });
+    }
+  }, [accessToken, user, authLoading, navigate, location]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setErrorType('generic');
-    setLoading(true);
+    setLoadingForm(true);
 
     try {
       const result = await login(email, password);
-      if (result?.is_staff || result?.is_superuser) {
-        navigate('/admin-dashboard');
-      } else {
-        navigate('/dashboard');
-      }
+      const from = (location.state as any)?.from || getRedirectTarget(result);
+      navigate(from, { replace: true });
     } catch (err: any) {
       const msg = err.message || 'Login failed';
       setErrorType(classifyError(msg));
       setError(msg);
     } finally {
-      setLoading(false);
+      setLoadingForm(false);
     }
   };
 
   const handleGoogleSuccess = async (credentialResponse: any) => {
     setError('');
     setErrorType('generic');
-    setLoading(true);
+    setLoadingForm(true);
     try {
       const result = await googleLogin(credentialResponse.credential);
-      if (result?.is_staff || result?.is_superuser) {
-        navigate('/admin-dashboard');
-      } else {
-        navigate('/dashboard');
-      }
+      const from = (location.state as any)?.from || getRedirectTarget(result);
+      navigate(from, { replace: true });
     } catch (err: any) {
       const msg = err.message || 'Google sign-in failed';
       setErrorType(classifyError(msg));
       setError(msg);
     } finally {
-      setLoading(false);
+      setLoadingForm(false);
     }
   };
 
@@ -168,7 +181,7 @@ export function LoginPage() {
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 placeholder="you@example.com or harisfayyaz"
-                disabled={loading}
+                disabled={loadingForm}
                 className="w-full px-4 py-3 rounded-xl border border-[rgba(13,27,42,0.15)] bg-white text-[#0D1B2A] placeholder-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#C8962A]/30 focus:border-[#C8962A] transition-all disabled:opacity-50"
               />
             </div>
@@ -188,7 +201,7 @@ export function LoginPage() {
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  disabled={loading}
+                  disabled={loadingForm}
                   className="w-full px-4 py-3 pr-10 rounded-xl border border-[rgba(13,27,42,0.15)] bg-white text-[#0D1B2A] placeholder-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#C8962A]/30 focus:border-[#C8962A] transition-all disabled:opacity-50"
                 />
                 <button
@@ -203,10 +216,10 @@ export function LoginPage() {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loadingForm}
               className="w-full py-3 bg-[#C8962A] text-white rounded-xl font-semibold hover:bg-[#B07F1F] transition-colors duration-150 disabled:opacity-50"
             >
-              {loading ? 'Signing in...' : 'Sign in'}
+              {loadingForm ? 'Signing in...' : 'Sign in'}
             </button>
           </form>
 
