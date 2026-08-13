@@ -14,7 +14,7 @@ const DAYS = DAYS_SHORT;
 export function TeacherDashboard() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'overview' | 'sessions' | 'availability'>('overview');
-  const [sessionSubTab, setSessionSubTab] = useState<'upcoming' | 'completed' | 'past' | 'rejected'>('upcoming');
+  const [sessionSubTab, setSessionSubTab] = useState<'upcoming' | 'completed' | 'past' | 'rejected' | 'expired'>('upcoming');
   const [teacherName, setTeacherName] = useState('Teacher');
   const [teacherAvatar, setTeacherAvatar] = useState(defaultAvatar);
   const [profileStatus, setProfileStatus] = useState<'approved' | 'pending' | 'rejected'>('pending');
@@ -141,6 +141,8 @@ export function TeacherDashboard() {
           session.status = 'completed';
         } else if (b.status === 'rejected') {
           session.status = 'rejected';
+        } else if (b.status === 'expired') {
+          session.status = 'expired';
         } else if (isActive) {
           session.status = 'upcoming';
         } else {
@@ -776,7 +778,7 @@ export function TeacherDashboard() {
               <div className="px-5 py-4 border-b border-[rgba(13,27,42,0.06)] flex items-center justify-between flex-wrap gap-2">
                 <h3 style={{ fontFamily: 'Fraunces, serif', fontWeight: 600, fontSize: '1.1rem', color: '#0D1B2A' }}>My Sessions</h3>
                 <div className="flex bg-[#F8F6F1] rounded-xl p-1 gap-1">
-                  {(['upcoming', 'completed', 'past', 'rejected'] as const).map(subTab => (
+                  {(['upcoming', 'completed', 'past', 'rejected', 'expired'] as const).map(subTab => (
                     <button
                       key={subTab}
                       onClick={() => setSessionSubTab(subTab)}

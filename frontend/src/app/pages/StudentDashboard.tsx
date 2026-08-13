@@ -32,7 +32,7 @@ const formatMessageTime = (ts: string) => {
 };
 
 export function StudentDashboard() {
-  const [activeTab, setActiveTab] = useState<'upcoming' | 'completed' | 'past' | 'rejected'>('upcoming');
+  const [activeTab, setActiveTab] = useState<'upcoming' | 'completed' | 'past' | 'rejected' | 'expired'>('upcoming');
   const [userName, setUserName] = useState('');
   const [userAvatar, setUserAvatar] = useState(defaultAvatar);
   const [userTimezone, setUserTimezone] = useState(DEFAULT_TIMEZONE);
@@ -214,6 +214,8 @@ export function StudentDashboard() {
             session.status = 'completed';
           } else if (b.status === 'rejected') {
             session.status = 'rejected';
+          } else if (b.status === 'expired') {
+            session.status = 'expired';
           } else if (isActive) {
             session.status = 'upcoming';
           } else {
@@ -488,7 +490,7 @@ export function StudentDashboard() {
                     My Sessions
                   </h2>
                   <div className="flex bg-[#F8F6F1] rounded-xl p-1 gap-1">
-                    {(['upcoming', 'completed', 'past', 'rejected'] as const).map(tab => (
+                    {(['upcoming', 'completed', 'past', 'rejected', 'expired'] as const).map(tab => (
                       <button
                         key={tab}
                         onClick={() => setActiveTab(tab)}
