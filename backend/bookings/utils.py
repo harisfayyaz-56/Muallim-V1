@@ -260,8 +260,9 @@ def generate_slots_for_date(teacher, target_date, duration_minutes, viewer_timez
             dt_utc = dt_teacher.astimezone(ZoneInfo('UTC'))
             slot_end = dt_utc + timedelta(minutes=duration_minutes)
 
-            if dt_utc >= django_tz.now() + timedelta(hours=24):
+            if dt_utc >= django_tz.now():
                 is_booked = _bookings_overlap(dt_utc, slot_end, active_bookings)
+                is_within_24h = dt_utc < django_tz.now() + timedelta(hours=24)
                 dt_viewer = dt_teacher.astimezone(viewer_tz)
                 if dt_viewer.date() == target_date:
                     time_str = dt_viewer.strftime('%H:%M')
@@ -271,7 +272,7 @@ def generate_slots_for_date(teacher, target_date, duration_minutes, viewer_timez
                         slots.append({
                             'time': time_str,
                             'utc': dt_utc.isoformat(),
-                            'available': not is_booked,
+                            'available': not is_booked and not is_within_24h,
                         })
             current_dt += timedelta(minutes=step_minutes)
 
