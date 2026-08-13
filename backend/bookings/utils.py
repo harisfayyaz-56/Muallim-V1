@@ -260,7 +260,7 @@ def generate_slots_for_date(teacher, target_date, duration_minutes, viewer_timez
             dt_utc = dt_teacher.astimezone(ZoneInfo('UTC'))
             slot_end = dt_utc + timedelta(minutes=duration_minutes)
 
-            if dt_utc >= django_tz.now():
+            if dt_utc >= django_tz.now() + timedelta(hours=24):
                 is_booked = _bookings_overlap(dt_utc, slot_end, active_bookings)
                 dt_viewer = dt_teacher.astimezone(viewer_tz)
                 if dt_viewer.date() == target_date:
@@ -293,6 +293,9 @@ def validate_booking_slot(teacher, scheduled_date, duration_minutes):
 
     if django_tz.is_naive(scheduled_date):
         scheduled_date = django_tz.make_aware(scheduled_date)
+
+    if scheduled_date < django_tz.now() + timedelta(hours=24):
+        raise ValueError('Bookings must be scheduled at least 24 hours in advance')
 
     dt_teacher = scheduled_date.astimezone(teacher_tz)
     
