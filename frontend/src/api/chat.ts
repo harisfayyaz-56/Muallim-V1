@@ -43,16 +43,18 @@ export async function getThreads(token: string): Promise<Conversation[]> {
   return response.json();
 }
 
-/**
- * Start or reopen a thread with a teacher
- */
-export async function startThread(token: string, teacherId: string): Promise<Conversation> {
+export async function startThread(
+  token: string,
+  id: string,
+  role: 'teacher' | 'student' = 'teacher'
+): Promise<Conversation> {
+  const body = role === 'teacher' ? { teacher_id: id } : { student_id: id };
   const response = await apiRequest(`${API_BASE}/chat/threads/start/`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ teacher_id: teacherId }),
+    body: JSON.stringify(body),
   }, token);
 
   if (!response.ok) {

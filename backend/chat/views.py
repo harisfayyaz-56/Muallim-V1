@@ -38,15 +38,23 @@ class ChatViewSet(viewsets.ViewSet):
         from django.shortcuts import get_object_or_404
         
         teacher_id = request.data.get('teacher_id')
-        if not teacher_id:
-            return Response({'detail': 'teacher_id is required'}, status=status.HTTP_400_BAD_REQUEST)
-            
-        teacher = get_object_or_404(Teacher, pk=teacher_id)
+        student_id = request.data.get('student_id')
         
-        if teacher.user == request.user:
+        if not teacher_id and not student_id:
+            return Response({'detail': 'Either teacher_id or student_id is required'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        if teacher_id:
+            teacher_obj = get_object_or_404(Teacher, pk=teacher_id)
+            teacher_user = teacher_obj.user
+            student_user = request.user
+        else:
+            student_user = get_object_or_404(User, pk=student_id)
+            teacher_user = request.user
+            
+        if teacher_user == student_user:
             return Response({'detail': 'You cannot start a conversation with yourself.'}, status=status.HTTP_400_BAD_REQUEST)
             
-        thread, created = Thread.objects.get_or_create(student=request.user, teacher=teacher.user)
+        thread, created = Thread.objects.get_or_create(student=student_user, teacher=teacher_user)
         if not created:
             import django.utils.timezone as tz
             thread.updated_at = tz.now()
