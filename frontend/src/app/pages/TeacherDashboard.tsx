@@ -181,7 +181,7 @@ export function TeacherDashboard() {
     setMessagingUserLoading(true);
     try {
       const { startThread } = await import('../../api/chat');
-      const thread = await startThread(token, targetId);
+      const thread = await startThread(token, targetId, 'student');
       window.location.href = `/messages?threadId=${thread.id}`;
     } catch (err) {
       console.error('Failed to start chat thread:', err);
