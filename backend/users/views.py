@@ -327,7 +327,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
             if self.request.user.is_authenticated and (self.request.user.is_staff or self.request.user.is_superuser):
                 qs = Teacher.objects.all()
             else:
-                qs = Teacher.objects.filter(status='approved')
+                qs = Teacher.objects.filter(status='approved').exclude(user__profile__user_type='student')
 
             if self.action == 'list' and self.request.user.is_authenticated:
                 qs = qs.exclude(user=self.request.user)
@@ -357,7 +357,7 @@ class TeacherViewSet(viewsets.ModelViewSet):
         from .models import Teacher, SubjectCategory
 
         # Get all approved teachers
-        teachers = Teacher.objects.filter(status='approved')
+        teachers = Teacher.objects.filter(status='approved').exclude(user__profile__user_type='student')
         
         # Load all active categories from database
         categories = SubjectCategory.objects.filter(is_active=True)
