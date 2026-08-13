@@ -143,7 +143,7 @@ class UserManagementTests(TestCase):
 
     def test_unverified_and_suspended_users_cannot_book(self):
         # Create a weekly availability availability
-        # 2026-06-20 is a Saturday
+        # 2027-06-19 is a Saturday
         availability = TeacherAvailability.objects.create(
             teacher=self.teacher,
             day_of_week='saturday',
@@ -155,7 +155,7 @@ class UserManagementTests(TestCase):
         booking_url = reverse('booking-list')
         booking_payload = {
             'teacher_id': self.teacher.id,
-            'scheduled_date': '2026-06-20T06:00:00Z', # 06:00 UTC = 10:00 Asia/Dubai
+            'scheduled_date': '2027-06-19T06:00:00Z', # 06:00 UTC = 10:00 Asia/Dubai
             'duration_minutes': 60,
             'subject': 'Math',
             'amount': 100.0,
@@ -476,7 +476,7 @@ class UserManagementTests(TestCase):
         # Try booking without notes or description
         booking_payload_invalid = {
             'teacher_id': self.teacher.id,
-            'scheduled_date': '2026-06-20T10:00:00Z', # 14:00 Asia/Dubai
+            'scheduled_date': '2027-06-19T10:00:00Z', # 14:00 Asia/Dubai
             'duration_minutes': 60,
             'subject': 'Math',
             'amount': 100.0
@@ -490,7 +490,7 @@ class UserManagementTests(TestCase):
         # Try booking with notes -> should succeed
         booking_payload_valid = {
             'teacher_id': self.teacher.id,
-            'scheduled_date': '2026-06-20T10:00:00Z', # 14:00 Asia/Dubai
+            'scheduled_date': '2027-06-19T10:00:00Z', # 14:00 Asia/Dubai
             'duration_minutes': 60,
             'subject': 'Math',
             'amount': 100.0,

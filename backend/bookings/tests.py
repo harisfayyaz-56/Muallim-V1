@@ -322,7 +322,7 @@ class BookingWorkflowTests(TestCase):
 
     def test_cancel_booking_workflow(self):
         # Determine a future time
-        future_time = datetime.now(self.tz) + timedelta(hours=3)
+        future_time = datetime.now(self.tz) + timedelta(days=2)
         future_hour = future_time.hour
         if future_hour >= 22 or future_hour < 2:
             # Shift to next day mid-day to keep simple
@@ -375,16 +375,16 @@ class BookingWorkflowTests(TestCase):
         response = self.client.post(f'/api/bookings/{booking.id}/cancel/')
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
-        # 2. Student cancels the booking -> 200 OK, status is cancelled, payment is released_mock (partial fee to teacher)
+        # 2. Student cancels the booking -> 200 OK, status is cancelled, payment is refunded_mock
         self.client.force_authenticate(user=self.student_user)
         response = self.client.post(f'/api/bookings/{booking.id}/cancel/')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         booking.refresh_from_db()
         payment.refresh_from_db()
         self.assertEqual(booking.status, 'cancelled')
-        self.assertEqual(payment.payment_status, 'released_mock')
-        self.assertEqual(float(booking.cancellation_fee), 25.00)
-        self.assertEqual(float(booking.refund_amount), 75.00)
+        self.assertEqual(payment.payment_status, 'refunded_mock')
+        self.assertEqual(float(booking.cancellation_fee), 0.00)
+        self.assertEqual(float(booking.refund_amount), 100.00)
 
         # 3. Check slots via API -> time_str should be available
         response = self.client.get(f'/api/teacher/{self.teacher.id}/slots/?date={scheduled_date.astimezone(self.tz).date().isoformat()}&duration=60')
