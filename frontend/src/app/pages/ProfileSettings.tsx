@@ -21,7 +21,6 @@ const timezonesList = Object.values(getAllTimezones()).map(tz => {
 
 const NAV_ITEMS = [
   { id: 'profile', label: 'Profile', icon: User },
-  { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'security', label: 'Security', icon: Shield },
   { id: 'teacher', label: 'Teacher Mode', icon: GraduationCap },
 ];
@@ -381,24 +380,7 @@ export function ProfileSettings() {
                 </div>
               )}
 
-              {activeSection === 'notifications' && (
-                <div className="bg-white rounded-2xl border border-[rgba(13,27,42,0.06)] overflow-hidden">
-                  <div className="px-6 py-5 border-b border-[rgba(13,27,42,0.06)]">
-                    <h2 style={{ fontFamily: 'Fraunces, serif', fontWeight: 600, fontSize: '1.1rem', color: '#0D1B2A' }}>Notifications</h2>
-                  </div>
-                  <div className="divide-y divide-[rgba(13,27,42,0.06)]">
-                    {[
-                      { label: 'Session reminders', desc: 'Reminder 24h and 1h before each session', defaultOn: true },
-                      { label: 'New messages', desc: 'When a teacher sends you a message', defaultOn: true },
-                      { label: 'Booking confirmations', desc: 'When a session is confirmed or cancelled', defaultOn: true },
-                      { label: 'New teacher reviews', desc: 'When teachers you follow get new reviews', defaultOn: false },
-                      { label: 'Platform updates', desc: 'New features and platform news', defaultOn: false },
-                    ].map(notif => (
-                      <NotifRow key={notif.label} {...notif} />
-                    ))}
-                  </div>
-                </div>
-              )}
+
 
               {activeSection === 'security' && (
                 <div className="space-y-4">
@@ -610,23 +592,7 @@ export function ProfileSettings() {
   );
 }
 
-function NotifRow({ label, desc, defaultOn }: { label: string; desc: string; defaultOn: boolean }) {
-  const [on, setOn] = useState(defaultOn);
-  return (
-    <div className="px-6 py-4 flex items-center justify-between">
-      <div>
-        <p className="text-[#0D1B2A] text-sm" style={{ fontWeight: 500 }}>{label}</p>
-        <p className="text-[#9CA3AF] text-xs mt-0.5">{desc}</p>
-      </div>
-      <button
-        onClick={() => setOn(!on)}
-        className={`relative w-11 h-6 rounded-full transition-colors duration-200 shrink-0 ml-4 ${on ? 'bg-[#C8962A]' : 'bg-[#E5E0D8]'}`}
-      >
-        <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200 ${on ? 'translate-x-5' : 'translate-x-0.5'}`} />
-      </button>
-    </div>
-  );
-}
+
 
 function SearchableSelect({
   label,
