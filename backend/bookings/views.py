@@ -78,6 +78,8 @@ class BookingViewSet(rf_viewsets.ModelViewSet):
                     filtered_ids.append(b.id)
                 elif tab == 'rejected' and b.status == 'rejected':
                     filtered_ids.append(b.id)
+                elif tab == 'expired' and b.status == 'expired':
+                    filtered_ids.append(b.id)
                 elif tab == 'past':
                     if b.status == 'cancelled' or (is_confirmed_or_pending and has_passed):
                         filtered_ids.append(b.id)

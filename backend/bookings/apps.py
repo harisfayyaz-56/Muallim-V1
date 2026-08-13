@@ -27,4 +27,8 @@ class BookingsConfig(AppConfig):
                 call_command('send_booking_reminders')
             except Exception as e:
                 logger.error(f"[Scheduler] Error running send_booking_reminders: {e}", exc_info=True)
+            try:
+                call_command('expire_pending_bookings')
+            except Exception as e:
+                logger.error(f"[Scheduler] Error running expire_pending_bookings: {e}", exc_info=True)
             time.sleep(60)  # Run every minute

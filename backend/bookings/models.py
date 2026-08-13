@@ -26,6 +26,7 @@ class Booking(models.Model):
         ('completed', 'Completed'),
         ('cancelled', 'Cancelled'),
         ('no_show', 'No Show'),
+        ('expired', 'Expired'),
     )
 
     TUTORING_MODE_CHOICES = (
